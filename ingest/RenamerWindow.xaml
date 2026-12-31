@@ -1,0 +1,571 @@
+<Window x:Class="PuddingIngest.RenamerWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="NEV ⇄ R3D 批量重命名" Icon="Assets/Pudding.ico" Width="880" Height="600"
+        MinWidth="560" MinHeight="440" AllowDrop="True" DragOver="Window_DragOver" Drop="Window_Drop"
+        FontFamily="{StaticResource AppFont}"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Auto"
+        WindowStartupLocation="CenterOwner" WindowStyle="SingleBorderWindow"
+        StateChanged="RenamerWindow_StateChanged"
+        Background="Transparent">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome x:Name="WindowChromeHost" GlassFrameThickness="0,0,0,1" CornerRadius="0" CaptionHeight="32"
+                            ResizeBorderThickness="6" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <!-- Fluent ContextMenu & MenuItem -->
+        <Style TargetType="ContextMenu">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalOffset" Value="-14"/>
+            <Setter Property="VerticalOffset" Value="-12"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeLabel}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Grid Margin="14,12,14,18">
+                            <Border Background="{DynamicResource PopupBgBrush}"
+                                    CornerRadius="{StaticResource RadiusLg}"
+                                    IsHitTestVisible="False">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.22" Color="#000000"/>
+                                </Border.Effect>
+                            </Border>
+                            <Border Background="{DynamicResource PopupBgBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                                    BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="4"
+                                    TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Auto">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="MenuItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeLabel}"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{StaticResource RadiusSm}"
+                                Padding="{TemplateBinding Padding}" Margin="0,1">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.40"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Clean GridView Column Header matching MainWindow ListView -->
+        <Style TargetType="GridViewColumnHeader">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="HorizontalContentAlignment" Value="Left"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}"/>
+            <Setter Property="BorderThickness" Value="0,0,0,1"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="GridViewColumnHeader">
+                        <Border Background="{TemplateBinding Background}"
+                                BorderBrush="{TemplateBinding BorderBrush}"
+                                BorderThickness="{TemplateBinding BorderThickness}"
+                                Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                              VerticalAlignment="Center"/>
+                        </Border>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <ContextMenu x:Key="RenameItemContextMenu" x:Shared="False">
+            <MenuItem Header="在资源管理器中定位" Click="CtxReveal_Click"/>
+            <MenuItem Header="复制源文件路径" Click="CtxCopySrc_Click"/>
+            <MenuItem Header="复制目标文件路径" Click="CtxCopyDst_Click"/>
+        </ContextMenu>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid" Background="{DynamicResource WindowBgBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Seamless Custom Fluent Caption Bar (inherits WindowBgBrush & Win11 Mica Alt / Mica) -->
+        <Border Grid.Row="0" Height="32" Background="Transparent" Panel.ZIndex="20">
+            <Grid Margin="14,0,0,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <Control Template="{StaticResource PuddingCaptionMiniIconTemplate}"/>
+                    <TextBlock Text="NEV ⇄ R3D 批量重命名" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                    <Button Style="{StaticResource WindowCaptionButtonStyle}" ToolTip="最小化"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="MinimizeCaptionBtn_Click" Content="&#xE921;" FontSize="10"/>
+                    <Button x:Name="MaximizeCaptionBtn" Style="{StaticResource WindowCaptionButtonStyle}" ToolTip="最大化"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="MaximizeCaptionBtn_Click">
+                        <TextBlock x:Name="MaximizeCaptionGlyph" Text="&#xE922;" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+                    <Button Style="{StaticResource WindowCaptionCloseButtonStyle}" ToolTip="关闭"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="CloseCaptionBtn_Click" Content="&#xE8BB;" FontSize="10"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="16,4,16,16">
+            <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: Single-Line Header (hover title for details & tips) | Minimal Dynamic Stats Pills -->
+        <Grid Grid.Row="0" Margin="0,0,0,10">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+
+            <Grid Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Background="Transparent"
+                  ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="14000"
+                  ToolTipService.Placement="Bottom" ToolTipService.VerticalOffset="4"
+                  ToolTip="仅修改 N-RAW (.NEV) 与 RED (.R3D) 扩展名（非破坏性、零重编码），严格检测同名冲突防止覆盖，并保留撤销历史。&#x0a;提示：支持拖入文件/文件夹，多路径可用竖线 | 分隔；双击列表任意行可在资源管理器中定位。">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="NEV ⇄ R3D 批量重命名"
+                               FontSize="{DynamicResource FontSizeHero}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Style="{StaticResource HoverInfoGlyphStyle}"
+                               FontSize="{DynamicResource FontSizeLabel}" Margin="6,2,0,0"/>
+                </Grid>
+            </Grid>
+
+            <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <Border x:Name="StatIdleBadge" Background="{DynamicResource NeutralBadgeBgBrush}" CornerRadius="{StaticResource RadiusPill}" Padding="10,4">
+                    <TextBlock x:Name="StatIdleText" Text="等待扫描" FontSize="{DynamicResource FontSizeSmall}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </Border>
+                <Border x:Name="StatReadyBadge" Visibility="Collapsed" Background="{DynamicResource SuccessBgBrush}"
+                        CornerRadius="{StaticResource RadiusPill}" Padding="10,4" Margin="0,0,6,0">
+                    <TextBlock x:Name="StatReadyText" Text="0 项就绪" FontSize="{DynamicResource FontSizeSmall}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource SuccessFgBrush}"/>
+                </Border>
+                <Border x:Name="StatConflictBadge" Visibility="Collapsed" Background="{DynamicResource ErrorBgBrush}"
+                        CornerRadius="{StaticResource RadiusPill}" Padding="10,4" Margin="0,0,6,0">
+                    <TextBlock x:Name="StatConflictText" Text="0 项冲突" FontSize="{DynamicResource FontSizeSmall}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource ErrorFgBrush}"/>
+                </Border>
+                <Border x:Name="StatSizeBadge" Visibility="Collapsed" Background="{DynamicResource InfoBgBrush}"
+                        CornerRadius="{StaticResource RadiusPill}" Padding="10,4">
+                    <TextBlock x:Name="StatSizeText" Text="0 B" FontFamily="{StaticResource AppFont}"
+                               FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource InfoFgBrush}"/>
+                </Border>
+            </StackPanel>
+        </Grid>
+
+        <!-- Row 1: Unified Compact Controls Card -->
+        <Border Grid.Row="1" Style="{StaticResource Win11CardStyle}" Padding="12,10" Margin="0,0,0,10">
+            <StackPanel>
+                <!-- Line 1: MainWindow-matching Dual-Segment Address Bar + Browse -->
+                <Grid Margin="0,0,0,10">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="6"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border x:Name="PathSplitBorder" Grid.Column="0" MinHeight="32"
+                            Background="{DynamicResource InputBgBrush}"
+                            BorderThickness="1" CornerRadius="{StaticResource RadiusMd}"
+                            SnapsToDevicePixels="True">
+                        <Border.Style>
+                            <Style TargetType="Border">
+                                <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}"/>
+                                <Style.Triggers>
+                                    <Trigger Property="IsMouseOver" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="IsKeyboardFocusWithin" Value="True">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                    </Trigger>
+                                    <Trigger Property="Tag" Value="open">
+                                        <Setter Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                    </Trigger>
+                                </Style.Triggers>
+                            </Style>
+                        </Border.Style>
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="1"/>
+                                <ColumnDefinition Width="26"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Grid Grid.Column="0">
+                                <TextBox x:Name="PathInputBox" Style="{StaticResource FluentEmbeddedTextBoxStyle}"
+                                         FontFamily="{StaticResource AppFont}" FontSize="{DynamicResource FontSizeLabel}"
+                                         TextChanged="PathInputBox_TextChanged" PreviewKeyDown="PathInputBox_PreviewKeyDown"
+                                         ToolTip="输入或粘贴目标目录路径（支持多路径用竖线 | 分隔），也可直接拖入文件夹或文件。"/>
+                                <TextBlock Text="输入或粘贴文件夹路径，或直接拖入..." IsHitTestVisible="False"
+                                           VerticalAlignment="Center" Margin="9,0,6,0"
+                                           FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextMutedBrush}"
+                                           Opacity="0.65" TextTrimming="CharacterEllipsis">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Visibility" Value="Collapsed"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Text, ElementName=PathInputBox}" Value="">
+                                                    <Setter Property="Visibility" Value="Visible"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Grid>
+
+                            <Border Grid.Column="1" Height="14" VerticalAlignment="Center" Background="{DynamicResource BorderHairlineBrush}"/>
+
+                            <Button x:Name="QuickPathBtn" Grid.Column="2" Style="{StaticResource FluentSplitRightButtonStyle}"
+                                    Click="QuickPathBtn_Click" ToolTip="展开收藏地址与历史记录（Alt+↓）">
+                                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE70D;" FontSize="9.5"
+                                           HorizontalAlignment="Center" VerticalAlignment="Center">
+                                    <TextBlock.Style>
+                                        <Style TargetType="TextBlock">
+                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                            <Style.Triggers>
+                                                <DataTrigger Binding="{Binding Tag, ElementName=PathSplitBorder}" Value="open">
+                                                    <Setter Property="Foreground" Value="{DynamicResource AccentBrush}"/>
+                                                </DataTrigger>
+                                            </Style.Triggers>
+                                        </Style>
+                                    </TextBlock.Style>
+                                </TextBlock>
+                            </Button>
+                        </Grid>
+                    </Border>
+
+                    <Button x:Name="BrowseBtn" Grid.Column="2" Content="浏览..." Padding="14,6" MinHeight="32"
+                            Style="{StaticResource FluentButtonStyle}" Click="BrowseBtn_Click"/>
+
+                    <Popup x:Name="QuickPathPopup" PlacementTarget="{Binding ElementName=PathSplitBorder}"
+                           Placement="Bottom" HorizontalOffset="-14" VerticalOffset="-8" StaysOpen="False" AllowsTransparency="True"
+                           Closed="QuickPathPopup_Closed">
+                        <Grid x:Name="QuickPathPopupHost" Margin="14,12,14,18" MinWidth="380" MaxWidth="580">
+                            <Border Background="{DynamicResource PopupBgBrush}"
+                                    CornerRadius="{StaticResource RadiusLg}"
+                                    IsHitTestVisible="False">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.22" Color="#000000"/>
+                                </Border.Effect>
+                            </Border>
+                            <Border Background="{DynamicResource PopupBgBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                                    BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="8"
+                                    TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Auto">
+                                <ScrollViewer MaxHeight="380" VerticalScrollBarVisibility="Auto" HorizontalScrollBarVisibility="Disabled">
+                                    <StackPanel x:Name="QuickPathPopupPanel"/>
+                                </ScrollViewer>
+                            </Border>
+                        </Grid>
+                    </Popup>
+                </Grid>
+
+                <!-- Line 2: Segmented Direction + Recursive Toggle | Refresh + Undo (conditional) + Primary Execute -->
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <Border Grid.Column="0" Style="{StaticResource SegmentedControlContainerStyle}" VerticalAlignment="Center" Margin="0,0,12,0">
+                        <StackPanel Orientation="Horizontal">
+                            <RadioButton x:Name="NevToR3dRadio" GroupName="RenameDirectionGroup" Content=".NEV → .R3D" IsChecked="True"
+                                         Style="{StaticResource CompactViewRadioStyle}" Margin="0" Checked="ScanOption_Changed"/>
+                            <RadioButton x:Name="R3dToNevRadio" GroupName="RenameDirectionGroup" Content=".R3D → .NEV"
+                                         Style="{StaticResource CompactViewRadioStyle}" Margin="0" Checked="ScanOption_Changed"/>
+                        </StackPanel>
+                    </Border>
+
+                    <CheckBox x:Name="RecursiveCheck" Grid.Column="1" Content="包含子文件夹"
+                              Style="{StaticResource FluentCheckBoxStyle}" IsChecked="True" VerticalAlignment="Center"
+                              Checked="ScanOption_Changed" Unchecked="ScanOption_Changed"/>
+
+                    <StackPanel Grid.Column="3" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Button x:Name="ScanBtn" Style="{StaticResource FluentButtonStyle}" Margin="0,0,6,0"
+                                Padding="8,6" MinWidth="32" MinHeight="28" Click="ScanBtn_Click" ToolTip="重新扫描预览 (F5)">
+                            <Viewbox Width="13.5" Height="13.5" VerticalAlignment="Center" HorizontalAlignment="Center" Stretch="Uniform">
+                                <Canvas Width="16" Height="16">
+                                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                          StrokeThickness="1.38" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                          Data="M 13.15,9.65 A 5.4,5.4 0 1 1 12.45,4.85 M 12.45,1.85 L 12.45,4.85 L 9.45,4.85"/>
+                                </Canvas>
+                            </Viewbox>
+                        </Button>
+                        <Button x:Name="UndoBtn" Visibility="Collapsed" Content="撤销上次" Padding="10,5" MinHeight="28"
+                                FontSize="{DynamicResource FontSizeSmall}" Style="{StaticResource FluentButtonStyle}"
+                                Margin="0,0,6,0" Click="UndoBtn_Click"/>
+                        <Button x:Name="ExecuteBtn" Content="执行重命名" Padding="14,5" MinHeight="28"
+                                Style="{StaticResource FluentAccentButtonStyle}" IsEnabled="False" Click="ExecuteBtn_Click"/>
+                    </StackPanel>
+                </Grid>
+            </StackPanel>
+        </Border>
+
+        <!-- Row 2: Inline Action Feedback Banner (0px when collapsed) -->
+        <Border x:Name="FeedbackBanner" Grid.Row="2" Visibility="Collapsed"
+                Background="{DynamicResource SuccessBgBrush}" BorderBrush="{DynamicResource SuccessFgBrush}"
+                BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="10,6" Margin="0,0,0,8">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+                <TextBlock x:Name="FeedbackBannerIcon" Grid.Column="0" FontFamily="{StaticResource IconFont}" Text="&#xE73E;" FontSize="13"
+                           Foreground="{DynamicResource SuccessFgBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <TextBlock x:Name="FeedbackBannerText" Grid.Column="1" FontSize="{DynamicResource FontSizeSmall}"
+                           FontWeight="SemiBold" Foreground="{DynamicResource SuccessFgBrush}" TextWrapping="Wrap"
+                           VerticalAlignment="Center" Margin="0,0,8,0"/>
+                <Button Grid.Column="2" Padding="6,2" Style="{StaticResource FluentButtonStyle}" Click="DismissBannerBtn_Click" ToolTip="关闭提示">
+                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE711;" FontSize="9.5" VerticalAlignment="Center"/>
+                </Button>
+            </Grid>
+        </Border>
+
+        <!-- Row 3: Full-Height Preview Table + Warm Drag-Drop Empty State (Esc to close) -->
+        <Border Grid.Row="3" Background="{DynamicResource CardBgBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="4">
+            <Grid>
+                <ListView x:Name="ItemsListView" Background="Transparent" BorderThickness="0"
+                          Foreground="{DynamicResource TextPrimaryBrush}" VirtualizingPanel.IsVirtualizing="True"
+                          ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                          SizeChanged="ItemsListView_SizeChanged"
+                          MouseDoubleClick="ItemsListView_MouseDoubleClick">
+                    <ListView.ItemContainerStyle>
+                        <Style TargetType="ListViewItem">
+                            <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                            <Setter Property="Padding" Value="0,5"/>
+                            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                            <Setter Property="Background" Value="Transparent"/>
+                            <Setter Property="BorderThickness" Value="0"/>
+                            <Setter Property="ContextMenu" Value="{StaticResource RenameItemContextMenu}"/>
+                            <Setter Property="Template">
+                                <Setter.Value>
+                                    <ControlTemplate TargetType="ListViewItem">
+                                        <Border x:Name="RowBd" Background="{TemplateBinding Background}"
+                                                CornerRadius="{StaticResource RadiusSm}" Padding="{TemplateBinding Padding}" Margin="2,1">
+                                            <GridViewRowPresenter VerticalAlignment="Center"/>
+                                        </Border>
+                                        <ControlTemplate.Triggers>
+                                            <Trigger Property="IsMouseOver" Value="True">
+                                                <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                                            </Trigger>
+                                            <Trigger Property="IsSelected" Value="True">
+                                                <Setter TargetName="RowBd" Property="Background" Value="{DynamicResource InfoBgBrush}"/>
+                                            </Trigger>
+                                        </ControlTemplate.Triggers>
+                                    </ControlTemplate>
+                                </Setter.Value>
+                            </Setter>
+                        </Style>
+                    </ListView.ItemContainerStyle>
+                    <ListView.View>
+                        <GridView>
+                            <GridViewColumn x:Name="ColThumb" Width="72">
+                                <GridViewColumn.Header>
+                                    <GridViewColumnHeader Content="预览" Padding="4,6" HorizontalContentAlignment="Center"/>
+                                </GridViewColumn.Header>
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid Width="56" Height="34" HorizontalAlignment="Center" VerticalAlignment="Center"
+                                              SnapsToDevicePixels="True" UseLayoutRounding="True"
+                                              Tag="{Binding}" ToolTip="" ToolTipService.InitialShowDelay="350"
+                                              ToolTipOpening="ThumbCell_ToolTipOpening"
+                                              Loaded="ThumbCell_Loaded" DataContextChanged="ThumbCell_DataContextChanged">
+                                            <Border Background="{DynamicResource ThumbMatteBgBrush}" CornerRadius="{StaticResource RadiusSm}"/>
+                                            <Border CornerRadius="{StaticResource RadiusSm}" ClipToBounds="True" Margin="0.8">
+                                                <Grid>
+                                                    <TextBlock Text="{Binding ExtBadge}" FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="{DynamicResource FontSizeMicro}" FontWeight="Bold"
+                                                               Foreground="{DynamicResource TextMutedBrush}" Opacity="0.78"
+                                                               HorizontalAlignment="Center" VerticalAlignment="Center">
+                                                        <TextBlock.Style>
+                                                            <Style TargetType="TextBlock">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Style.Triggers>
+                                                                    <DataTrigger Binding="{Binding HasThumbnail}" Value="True">
+                                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                                    </DataTrigger>
+                                                                </Style.Triggers>
+                                                            </Style>
+                                                        </TextBlock.Style>
+                                                    </TextBlock>
+                                                    <Image Source="{Binding ThumbnailImage}" Stretch="Uniform"
+                                                           RenderOptions.BitmapScalingMode="HighQuality"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                </Grid>
+                                            </Border>
+                                            <Border BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                                                    CornerRadius="{StaticResource RadiusSm}" IsHitTestVisible="False"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn x:Name="ColSrcName" Header="源文件名称" Width="185">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding SrcName}" FontFamily="{StaticResource AppFont}"
+                                                   FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding SrcPath}"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn x:Name="ColDstName" Header="目标名称" Width="210">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding DstName}" FontFamily="{StaticResource AppFont}"
+                                                   FontSize="{DynamicResource FontSizeSmall}" FontWeight="Normal"
+                                                   Foreground="{DynamicResource AccentBrush}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding DstPath}"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn x:Name="ColRelDir" Header="相对子目录" Width="160">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding RelDir}" FontFamily="{StaticResource AppFont}"
+                                                   FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" ToolTip="{Binding RelDir}"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn x:Name="ColSize" Header="大小" Width="88">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <TextBlock Text="{Binding FormattedSize}" FontFamily="{StaticResource AppFont}"
+                                                   FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                            <GridViewColumn x:Name="ColStatus" Header="状态 / 详情" Width="210">
+                                <GridViewColumn.CellTemplate>
+                                    <DataTemplate>
+                                        <Grid VerticalAlignment="Center" ToolTip="{Binding Message}">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <Border Grid.Column="0" CornerRadius="4" Padding="6,1.5" Margin="0,0,6,0" VerticalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Background" Value="{DynamicResource NeutralBadgeBgBrush}"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding Status}" Value="READY">
+                                                                <Setter Property="Background" Value="{DynamicResource SuccessBgBrush}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="SUCCESS">
+                                                                <Setter Property="Background" Value="{DynamicResource InfoBgBrush}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="CONFLICT">
+                                                                <Setter Property="Background" Value="{DynamicResource ErrorBgBrush}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding Status}" Value="ERROR">
+                                                                <Setter Property="Background" Value="{DynamicResource ErrorBgBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock FontSize="{DynamicResource FontSizeTiny}" FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="跳过"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding Status}" Value="READY">
+                                                                    <Setter Property="Text" Value="就绪"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource SuccessFgBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Status}" Value="SUCCESS">
+                                                                    <Setter Property="Text" Value="已完成"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource InfoFgBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Status}" Value="CONFLICT">
+                                                                    <Setter Property="Text" Value="冲突"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorFgBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding Status}" Value="ERROR">
+                                                                    <Setter Property="Text" Value="失败"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource ErrorFgBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+                                            <TextBlock Grid.Column="1" Text="{Binding Message}" FontSize="{DynamicResource FontSizeSmall}"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </DataTemplate>
+                                </GridViewColumn.CellTemplate>
+                            </GridViewColumn>
+                        </GridView>
+                    </ListView.View>
+                </ListView>
+
+                <!-- Centered Empty State Overlay (replaces barren white table when 0 items) -->
+                <Border x:Name="EmptyStateBorder" Visibility="Visible"
+                        Background="{DynamicResource SurfaceLayerBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                        BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="26,20"
+                        HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="440">
+                    <StackPanel HorizontalAlignment="Center">
+                        <TextBlock x:Name="EmptyStateIcon" FontFamily="{StaticResource IconFont}" Text="&#xE8B7;" FontSize="24"
+                                   Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                        <TextBlock x:Name="EmptyStateTitleText" Text="拖入含 .NEV / .R3D 的文件夹即可预览"
+                                   FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                        <TextBlock x:Name="EmptyStateDescText" Text="也可点击上方「浏览」或地址栏下拉箭头从收藏地址与历史记录中选择目录。"
+                                   FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                   TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"/>
+                        <Button x:Name="FlipDirectionHintBtn" Visibility="Collapsed" Content="切换为 .R3D → .NEV 扫描"
+                                Margin="0,12,0,0" Padding="12,5" FontSize="{DynamicResource FontSizeSmall}"
+                                Style="{StaticResource FluentButtonStyle}" HorizontalAlignment="Center"
+                                Click="FlipDirectionHintBtn_Click"/>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+        </Grid>
+    </Grid>
+</Window>

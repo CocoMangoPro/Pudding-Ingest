@@ -1,0 +1,48 @@
+# Build outputs & IDE caches
+ingest/bin/
+ingest/obj/
+.vs/
+*.user
+*.suo
+*.cache
+*.pdb
+*.obj
+*.o
+*.lib
+*.exp
+
+# Compiled binaries & runtime logs
+*.exe
+*.dll
+*.dll.*
+*.log
+*.nxpart
+*.nxbak
+*.puddingpart
+*.puddingbak
+
+# Large camera test footage & raw media
+nraw/
+*.NEV
+*.nev
+*.R3D
+*.r3d
+*.NEF
+*.nef
+*.MP4
+*.mp4
+*.MOV
+*.mov
+*.HIF
+*.hif
+*.WAV
+*.wav
+*.JPG
+*.jpg
+*.JPEG
+*.jpeg
+
+# OS noise
+Thumbs.db
+Desktop.ini
+.DS_Store

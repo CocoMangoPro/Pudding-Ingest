@@ -1,0 +1,893 @@
+<Window x:Class="PuddingIngest.FileDetailWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="素材详情与预览" Icon="Assets/Pudding.ico" Width="1240" Height="620"
+        FontFamily="{StaticResource AppFont}"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Auto"
+        WindowStartupLocation="CenterOwner" WindowStyle="SingleBorderWindow" ResizeMode="CanResize" MinWidth="560" MinHeight="520"
+        SizeChanged="FileDetailWindow_SizeChanged" StateChanged="FileDetailWindow_StateChanged"
+        Background="Transparent">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome x:Name="WindowChromeHost" GlassFrameThickness="0,0,0,1" CornerRadius="0" CaptionHeight="32"
+                            ResizeBorderThickness="6" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <!-- Compact Header Navigation Arrow Button (inside [ ‹  1 / N  › ] pill) -->
+        <Style x:Key="HeaderNavArrowButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="650"/>
+            <Setter Property="Width" Value="24"/>
+            <Setter Property="Height" Value="22"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusSm}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.75"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.30"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Hover-Revealed Translucent Canvas Edge Navigation Arrows -->
+        <Style x:Key="CanvasEdgeNavButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="650"/>
+            <Setter Property="Width" Value="34"/>
+            <Setter Property="Height" Value="52"/>
+            <Setter Property="Foreground" Value="#FFF8FAFC"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Opacity" Value="0"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="BdFill" Background="#8E000000" CornerRadius="{StaticResource RadiusLg}"/>
+                            <Border x:Name="BdStroke" Background="Transparent" BorderBrush="#38FFFFFF" BorderThickness="1" CornerRadius="{StaticResource RadiusLg}"/>
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BdFill" Property="Background" Value="#CC000000"/>
+                                <Setter TargetName="BdStroke" Property="BorderBrush" Value="#6EFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BdFill" Property="Background" Value="#E6000000"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+            <Style.Triggers>
+                <DataTrigger Binding="{Binding IsMouseOver, ElementName=PreviewHostGrid}" Value="True">
+                    <Setter Property="Opacity" Value="0.86"/>
+                </DataTrigger>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Opacity" Value="1.0"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Lightweight Inline Action Button (Locate Folder / External Player) -->
+        <Style x:Key="DetailInlineActionButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="550"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeTiny}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="7,2.5"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="BdFill" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusSm}"/>
+                            <Border x:Name="BdStroke" Background="Transparent" BorderBrush="{TemplateBinding BorderBrush}"
+                                    BorderThickness="{TemplateBinding BorderThickness}" CornerRadius="{StaticResource RadiusSm}"/>
+                            <Border Padding="{TemplateBinding Padding}" Margin="1">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="BdFill" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                                <Setter TargetName="BdStroke" Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="BdFill" Property="Opacity" Value="0.8"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.4"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Subtle Click-to-Copy Path Surface -->
+        <Style x:Key="DetailCopyPathBorderStyle" TargetType="Border">
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="CornerRadius" Value="{StaticResource RadiusSm}"/>
+            <Setter Property="Padding" Value="5,2"/>
+            <Setter Property="Margin" Value="-5,-2,0,-2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="450"/>
+            <Style.Triggers>
+                <Trigger Property="IsMouseOver" Value="True">
+                    <Setter Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                </Trigger>
+            </Style.Triggers>
+        </Style>
+
+        <!-- Theme-Adaptive Compact Toolbar Button (Bottom-Right Zoom / 1:1 / Histogram Controls) -->
+        <Style x:Key="DetailToolBarButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="700"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeTiny}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="5.5,2"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                CornerRadius="{StaticResource RadiusSm}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.76"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Dark Overlay Video Transport Control Button -->
+        <Style x:Key="VideoTransportButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="500"/>
+            <Setter Property="Foreground" Value="#FFF1F5F9"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="6,4"/>
+            <Setter Property="MinWidth" Value="26"/>
+            <Setter Property="MinHeight" Value="24"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Border x:Name="Bd" Background="{TemplateBinding Background}"
+                                CornerRadius="{StaticResource RadiusSm}" Padding="{TemplateBinding Padding}">
+                            <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="#2AFFFFFF"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="Bd" Property="Opacity" Value="0.72"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Compact Sleek Video Seek Slider (for Dark Floating Transport Bar) -->
+        <Style x:Key="VideoSeekSliderStyle" TargetType="Slider">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid VerticalAlignment="Center" Height="20" Background="Transparent">
+                            <Border Height="3.5" CornerRadius="1.75" Background="#3BFFFFFF" VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track" VerticalAlignment="Center">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="3.5" CornerRadius="1.75,0,0,1.75" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="16" Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Focusable="False" Width="11" Height="11">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse x:Name="ThumbDot" Width="11" Height="11" Fill="#FFF8FAFC"
+                                                         Stroke="{DynamicResource AccentBrush}" StrokeThickness="1.8"/>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="ThumbDot" Property="Width" Value="13"/>
+                                                        <Setter TargetName="ThumbDot" Property="Height" Value="13"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Theme-Adaptive Compact Intensity Slider (for LUT Strength) -->
+        <Style x:Key="CompactLutSliderStyle" TargetType="Slider">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="IsMoveToPointEnabled" Value="True"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="VerticalAlignment" Value="Center"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Slider">
+                        <Grid VerticalAlignment="Center" Height="18" Background="Transparent">
+                            <Border Height="3" CornerRadius="1.5" Background="{DynamicResource BorderStrongBrush}" VerticalAlignment="Center"/>
+                            <Track x:Name="PART_Track" VerticalAlignment="Center">
+                                <Track.DecreaseRepeatButton>
+                                    <RepeatButton Command="Slider.DecreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="3" CornerRadius="1.5,0,0,1.5" Background="{DynamicResource AccentBrush}" VerticalAlignment="Center"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.DecreaseRepeatButton>
+                                <Track.IncreaseRepeatButton>
+                                    <RepeatButton Command="Slider.IncreaseLarge" Focusable="False">
+                                        <RepeatButton.Template>
+                                            <ControlTemplate TargetType="RepeatButton">
+                                                <Border Height="14" Background="Transparent"/>
+                                            </ControlTemplate>
+                                        </RepeatButton.Template>
+                                    </RepeatButton>
+                                </Track.IncreaseRepeatButton>
+                                <Track.Thumb>
+                                    <Thumb Focusable="False" Width="11" Height="11">
+                                        <Thumb.Template>
+                                            <ControlTemplate TargetType="Thumb">
+                                                <Ellipse Width="10.5" Height="10.5" Fill="{DynamicResource CardBgBrush}"
+                                                         Stroke="{DynamicResource AccentBrush}" StrokeThickness="2"/>
+                                            </ControlTemplate>
+                                        </Thumb.Template>
+                                    </Thumb>
+                                </Track.Thumb>
+                            </Track>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid" Background="{DynamicResource WindowBgBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Seamless Custom Fluent Caption Bar -->
+        <Border Grid.Row="0" Height="32" Background="Transparent" Panel.ZIndex="20">
+            <Grid Margin="14,0,0,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <Control Template="{StaticResource PuddingCaptionMiniIconTemplate}"/>
+                    <TextBlock Text="素材详情与预览" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                    <Button Style="{StaticResource WindowCaptionButtonStyle}" ToolTip="最小化"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="MinimizeCaptionBtn_Click" Content="&#xE921;" FontSize="10"/>
+                    <Button x:Name="MaximizeCaptionBtn" Style="{StaticResource WindowCaptionButtonStyle}" ToolTip="最大化"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="MaximizeCaptionBtn_Click">
+                        <TextBlock x:Name="MaximizeCaptionGlyph" Text="&#xE922;" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+                    <Button Style="{StaticResource WindowCaptionCloseButtonStyle}" ToolTip="关闭"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="CloseCaptionBtn_Click" Content="&#xE8BB;" FontSize="10"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+    <!-- Responsive Root Layout:
+         Wide / Maximized (>= 1040px): Preview fills full height on the left; Header card + Metadata card stack on the right.
+         Compact (< 1040px): Header bar on top, Preview in middle, Metadata card below. -->
+    <Grid x:Name="DetailContentGrid" Grid.Row="1" Margin="14,4,14,14" SizeChanged="DetailContentGrid_SizeChanged">
+        <Grid.RowDefinitions>
+            <RowDefinition x:Name="RowTop" Height="Auto"/>
+            <RowDefinition x:Name="RowMiddle" Height="*" MinHeight="220"/>
+            <RowDefinition x:Name="RowBottom" Height="Auto"/>
+        </Grid.RowDefinitions>
+        <Grid.ColumnDefinitions>
+            <ColumnDefinition x:Name="ColPreview" Width="*"/>
+            <ColumnDefinition x:Name="ColMeta" Width="0"/>
+        </Grid.ColumnDefinitions>
+
+        <!-- File Header (Title + Badge + External Player + Pagination + Selection CheckBox) -->
+        <Border x:Name="DetailHeaderCard" Grid.Row="0" Grid.Column="0"
+                Background="Transparent" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                BorderThickness="0" CornerRadius="{StaticResource RadiusLg}" Padding="0" Margin="0,0,0,10">
+            <Grid x:Name="DetailHeaderGrid">
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition x:Name="HeaderColMain" Width="*"/>
+                    <ColumnDefinition x:Name="HeaderColActions" Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <!-- Title + Subtitle + Optional Video External Play Button -->
+                <Grid x:Name="HeaderTitleHost" Grid.Row="0" Grid.Column="0" Margin="0,0,12,0">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <StackPanel Grid.Column="0" VerticalAlignment="Center">
+                        <TextBlock x:Name="TitleFileNameText" FontFamily="{StaticResource AppFont}" FontSize="{DynamicResource FontSizeHero}"
+                                   FontWeight="Bold" Foreground="{DynamicResource TextPrimaryBrush}" TextTrimming="CharacterEllipsis"/>
+                        <TextBlock x:Name="SubtitleBadgeText" FontSize="{DynamicResource FontSizeSmall}"
+                                   Foreground="{DynamicResource AccentBrush}" Margin="0,3,0,0" TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                        <Button x:Name="OpenNxStudioBtn" Style="{StaticResource DetailInlineActionButtonStyle}"
+                                Visibility="Collapsed" Margin="0,0,6,0" Padding="8,4" VerticalAlignment="Center"
+                                Click="OpenNxStudioBtn_Click" ToolTip="在 Nikon NX Studio 中打开此像素变化照片">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <Border Width="14" Height="14" CornerRadius="3" Background="#FF141416"
+                                        BorderBrush="#393943" BorderThickness="0.8" Margin="0,0,5,0" VerticalAlignment="Center">
+                                    <Control Template="{StaticResource NikonPixelShiftSquareIconTemplate}" Margin="1.8"/>
+                                </Border>
+                                <TextBlock Text="NX Studio" FontSize="{DynamicResource FontSizeSmall}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                        <Button x:Name="PlayExternalBtn" Style="{StaticResource DetailInlineActionButtonStyle}"
+                                Visibility="Collapsed" Padding="8,4" VerticalAlignment="Center"
+                                Click="PlayExternalBtn_Click" ToolTip="使用系统默认外部播放器打开此视频">
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE768;" FontSize="10"
+                                           VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                <TextBlock Text="外部播放" FontSize="{DynamicResource FontSizeSmall}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Compact Pagination Counter [ ‹  1 / N  › ] + Selection CheckBox -->
+                <Grid x:Name="HeaderActionsHost" Grid.Row="0" Grid.Column="1" VerticalAlignment="Center">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <Border x:Name="HeaderNavPillBorder" Grid.Column="0" Background="{DynamicResource SurfaceLayerBrush}"
+                            BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                            CornerRadius="{StaticResource RadiusMd}" Padding="2,1" MinHeight="26" Margin="0,0,12,0" VerticalAlignment="Center">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <Button x:Name="BtnPrevItem" Style="{StaticResource HeaderNavArrowButtonStyle}"
+                                    Click="BtnPrevItem_Click" ToolTip="上一张 (快捷键: ←)">
+                                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE76B;" FontSize="10"/>
+                            </Button>
+                            <TextBlock x:Name="DetailNavIndexText" Text="1 / 1" FontFamily="{StaticResource AppFont}"
+                                       FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                       VerticalAlignment="Center" Padding="6,0"/>
+                            <Button x:Name="BtnNextItem" Style="{StaticResource HeaderNavArrowButtonStyle}"
+                                    Click="BtnNextItem_Click" ToolTip="下一张 (快捷键: →)">
+                                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE76C;" FontSize="10"/>
+                            </Button>
+                        </StackPanel>
+                    </Border>
+
+                    <CheckBox x:Name="DetailSelectCheck" Grid.Column="2" Content="勾选纳入归档"
+                              Style="{StaticResource FluentCheckBoxStyle}" VerticalAlignment="Center"
+                              ToolTip="勾选或取消纳入归档（快捷键: Space）"
+                              Checked="DetailSelectCheck_Changed" Unchecked="DetailSelectCheck_Changed"/>
+                </Grid>
+            </Grid>
+        </Border>
+
+        <!-- High-Res Media Preview Canvas (Unobstructed 3:2-Optimized Canvas; Zoom 1x-8x + Drag Pan) -->
+        <Border x:Name="PreviewCard" Grid.Row="1" Grid.Column="0"
+                Background="{DynamicResource ThumbMatteBgBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Margin="0,0,0,10" ClipToBounds="True">
+            <Grid x:Name="PreviewHostGrid" Background="Transparent" ClipToBounds="True"
+                  SizeChanged="PreviewHostGrid_SizeChanged"
+                  MouseWheel="PreviewHostGrid_MouseWheel"
+                  MouseLeftButtonDown="PreviewHostGrid_MouseLeftButtonDown"
+                  MouseMove="PreviewHostGrid_MouseMove"
+                  MouseLeftButtonUp="PreviewHostGrid_MouseLeftButtonUp">
+                <StackPanel x:Name="PreviewPlaceholderPanel" HorizontalAlignment="Center" VerticalAlignment="Center">
+                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE91B;" FontSize="28"
+                               Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="PreviewPlaceholderText" Text="正在提取高清预览..."
+                               FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextMutedBrush}"
+                               HorizontalAlignment="Center" Margin="0,6,0,0"/>
+                </StackPanel>
+                <Grid x:Name="PreviewMediaLayer" RenderTransformOrigin="0.5,0.5" Background="Transparent">
+                    <Grid.RenderTransform>
+                        <TransformGroup>
+                            <ScaleTransform x:Name="PreviewScaleTransform" ScaleX="1" ScaleY="1"/>
+                            <TranslateTransform x:Name="PreviewTranslateTransform" X="0" Y="0"/>
+                        </TransformGroup>
+                    </Grid.RenderTransform>
+                    <Image x:Name="DetailPreviewImage" Stretch="Uniform" RenderOptions.BitmapScalingMode="HighQuality"/>
+                    <MediaElement x:Name="DetailVideoElement" LoadedBehavior="Manual" UnloadedBehavior="Manual"
+                                  ScrubbingEnabled="True" Stretch="Uniform" Visibility="Collapsed"
+                                  MediaOpened="DetailVideoElement_MediaOpened"
+                                  MediaEnded="DetailVideoElement_MediaEnded"
+                                  MediaFailed="DetailVideoElement_MediaFailed">
+                        <MediaElement.LayoutTransform>
+                            <RotateTransform x:Name="VideoRotateTransform" Angle="0"/>
+                        </MediaElement.LayoutTransform>
+                    </MediaElement>
+                </Grid>
+
+                <!-- Interactive A/B LUT Split Compare Overlay (Not affected by Lut3DEffect so labels stay crisp) -->
+                <Canvas x:Name="LutSplitOverlayCanvas" Visibility="Collapsed" IsHitTestVisible="False">
+                    <Border x:Name="LutSplitDividerLine" Width="1.5" Background="#E6FFFFFF" Canvas.Top="0">
+                        <Border.Effect>
+                            <DropShadowEffect Color="Black" BlurRadius="4" ShadowDepth="0" Opacity="0.7"/>
+                        </Border.Effect>
+                    </Border>
+                    <Border x:Name="LutSplitHandlePill" Width="22" Height="22" CornerRadius="11"
+                            Background="#CC0F1115" BorderBrush="#E6FFFFFF" BorderThickness="1.2">
+                        <TextBlock Text="↔" FontSize="11" Foreground="#FFF8FAFC" FontWeight="SemiBold"
+                                   HorizontalAlignment="Center" VerticalAlignment="Center" Margin="0,-1,0,0"/>
+                    </Border>
+                    <Border x:Name="LutSplitLeftTag" Background="#B8000000" CornerRadius="4" Padding="6,2" Canvas.Top="10">
+                        <TextBlock Text="原片" FontSize="{DynamicResource FontSizeMicro}" Foreground="#FFF8FAFC" FontWeight="SemiBold"/>
+                    </Border>
+                    <Border x:Name="LutSplitRightTag" Background="#B8000000" CornerRadius="4" Padding="6,2" Canvas.Top="10">
+                        <TextBlock x:Name="LutSplitRightTagText" Text="LUT 还原" FontSize="{DynamicResource FontSizeMicro}" Foreground="#FFFFE600" FontWeight="SemiBold"/>
+                    </Border>
+                </Canvas>
+
+                <!-- Hover-Revealed Translucent Left/Right Canvas Nav Arrows (auto-hide when zoomed > 1x or single item) -->
+                <Button x:Name="CanvasPrevBtn" Style="{StaticResource CanvasEdgeNavButtonStyle}"
+                        HorizontalAlignment="Left" VerticalAlignment="Center" Margin="10,0,0,0"
+                        Visibility="Collapsed" Click="BtnPrevItem_Click" ToolTip="上一张 (←)">
+                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE76B;" FontSize="15"/>
+                </Button>
+                <Button x:Name="CanvasNextBtn" Style="{StaticResource CanvasEdgeNavButtonStyle}"
+                        HorizontalAlignment="Right" VerticalAlignment="Center" Margin="0,0,10,0"
+                        Visibility="Collapsed" Click="BtnNextItem_Click" ToolTip="下一张 (→)">
+                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE76C;" FontSize="15"/>
+                </Button>
+
+                <!-- Floating Inline Video Transport Bar (Only visible for playable videos) -->
+                <Border x:Name="VideoPlayerBar" Visibility="Collapsed"
+                        VerticalAlignment="Bottom" HorizontalAlignment="Stretch" Margin="14,0,14,12"
+                        Background="#D8111317" BorderBrush="#33FFFFFF" BorderThickness="1"
+                        CornerRadius="{StaticResource RadiusLg}" Padding="8,5"
+                        MouseLeftButtonDown="VideoPlayerBar_SwallowMouse"
+                        MouseLeftButtonUp="VideoPlayerBar_SwallowMouse"
+                        MouseWheel="VideoPlayerBar_SwallowWheel">
+                    <StackPanel>
+                        <TextBlock x:Name="VideoFallbackStatusText" Visibility="Collapsed"
+                                   FontSize="{DynamicResource FontSizeTiny}" Foreground="#FFFBBF24"
+                                   Margin="4,0,4,4" TextWrapping="Wrap"/>
+                        <Grid x:Name="VideoTransportRow">
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="Auto"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Button x:Name="VideoPlayPauseBtn" Grid.Column="0" Style="{StaticResource VideoTransportButtonStyle}"
+                                    Click="VideoPlayPauseBtn_Click" ToolTip="播放 / 暂停 (快捷键: K 或单击画面)">
+                                <TextBlock x:Name="VideoPlayPauseIcon" FontFamily="{StaticResource IconFont}" Text="&#xE768;" FontSize="12"/>
+                            </Button>
+
+                            <TextBlock x:Name="VideoTimeText" Grid.Column="1" Text="0:00 / 0:00"
+                                       FontFamily="{StaticResource AppFont}" FontSize="{DynamicResource FontSizeTiny}"
+                                       Foreground="#FFE2E8F0" VerticalAlignment="Center" Margin="4,0,8,0"/>
+
+                            <Slider x:Name="VideoSeekSlider" Grid.Column="2" Minimum="0" Maximum="1" Value="0"
+                                    Style="{StaticResource VideoSeekSliderStyle}" Margin="0,0,8,0"
+                                    PreviewMouseLeftButtonDown="VideoSeekSlider_PreviewMouseLeftButtonDown"
+                                    PreviewMouseLeftButtonUp="VideoSeekSlider_PreviewMouseLeftButtonUp"
+                                    ValueChanged="VideoSeekSlider_ValueChanged"/>
+
+                            <Border x:Name="VideoProxyBadge" Grid.Column="3" Visibility="Collapsed"
+                                    Background="#CC000000" BorderBrush="#48FFE600" BorderThickness="0.8"
+                                    CornerRadius="3.5" Padding="5,1.5" Margin="0,0,6,0" VerticalAlignment="Center"
+                                    ToolTip="当前正在使用配对的机内 MP4 代理视频进行流畅播放">
+                                <TextBlock Text="代理" FontSize="{DynamicResource FontSizeMicro}" FontWeight="SemiBold" Foreground="#FFFFE600"/>
+                            </Border>
+
+                            <Button x:Name="VideoSpeedBtn" Grid.Column="4" Style="{StaticResource VideoTransportButtonStyle}"
+                                    Click="VideoSpeedBtn_Click" Padding="6,3" Margin="0,0,2,0"
+                                    ToolTip="切换播放倍速 (0.5× / 1× / 1.5× / 2×)">
+                                <TextBlock x:Name="VideoSpeedText" Text="1×" FontFamily="{StaticResource AppFont}"
+                                           FontSize="{DynamicResource FontSizeTiny}" Foreground="#FFE2E8F0"/>
+                            </Button>
+
+                            <Button x:Name="VideoLoopBtn" Grid.Column="5" Style="{StaticResource VideoTransportButtonStyle}"
+                                    Click="VideoLoopBtn_Click" Margin="0,0,2,0" ToolTip="循环播放开关">
+                                <TextBlock x:Name="VideoLoopIcon" FontFamily="{StaticResource IconFont}" Text="&#xE8EE;" FontSize="11.5" Foreground="#FF94A3B8"/>
+                            </Button>
+
+                            <Button x:Name="VideoMuteBtn" Grid.Column="6" Style="{StaticResource VideoTransportButtonStyle}"
+                                    Click="VideoMuteBtn_Click" ToolTip="静音 / 取消静音 (快捷键: M)">
+                                <TextBlock x:Name="VideoMuteIcon" FontFamily="{StaticResource IconFont}" Text="&#xE767;" FontSize="12"/>
+                            </Button>
+                        </Grid>
+                    </StackPanel>
+                </Border>
+            </Grid>
+        </Border>
+
+        <!-- Metadata Card (Empty optional rows collapse automatically; LUT & histogram controls live cleanly off the canvas) -->
+        <Border x:Name="MetadataCard" Grid.Row="2" Grid.Column="0" Style="{StaticResource Win11CardStyle}" Margin="0">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="*"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <ScrollViewer Grid.Row="0" VerticalScrollBarVisibility="Auto">
+                        <StackPanel x:Name="DetailsRowsPanel" Grid.IsSharedSizeScope="True">
+                            <Grid x:Name="CategoryRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="素材类型" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="CategoryValText" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Grid x:Name="CameraLensRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="拍摄设备" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="CameraLensValText" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Grid x:Name="ExposureRatingRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" x:Name="ExposureRatingLabelText" Text="拍摄参数" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="ExposureRatingValText" FontFamily="{StaticResource AppFont}" Foreground="{DynamicResource InfoFgBrush}" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Grid x:Name="CodecRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" x:Name="CodecLabelText" Text="视频规格" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="CodecValText" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Grid x:Name="TimeRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="拍摄时间" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="TimeValText" FontFamily="{StaticResource AppFont}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            </Grid>
+
+                            <Grid x:Name="SizeRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="文件大小" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="SizeValText" FontFamily="{StaticResource AppFont}" Foreground="{DynamicResource TextPrimaryBrush}"/>
+                            </Grid>
+
+                            <Grid x:Name="GroupRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" x:Name="GroupLabelText" Text="拍摄序列" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="GroupValText" FontFamily="{StaticResource AppFont}" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Grid x:Name="VoiceRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="配对语音" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="VoiceValText" Foreground="{DynamicResource InfoFgBrush}" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Grid x:Name="PairedRawRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="配对 RAW" Margin="0,0,14,0" VerticalAlignment="Top" Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                <TextBlock Grid.Column="1" x:Name="PairedRawValText" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                            </Grid>
+
+                            <Border x:Name="PathsSectionDivider" Height="1" Background="{DynamicResource BorderHairlineBrush}" Margin="0,6,0,6"/>
+
+                            <Grid x:Name="SourcePathRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="来源路径" Margin="0,0,14,0" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Top"/>
+                                <Border Grid.Column="1" Style="{StaticResource DetailCopyPathBorderStyle}"
+                                        MouseLeftButtonUp="SourcePath_MouseLeftButtonUp" ToolTip="点击复制来源路径">
+                                    <TextBlock x:Name="SourcePathValText" FontFamily="{StaticResource AppFont}"
+                                               FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextPrimaryBrush}" TextWrapping="Wrap"/>
+                                </Border>
+                                <Button Grid.Column="2" Style="{StaticResource DetailInlineActionButtonStyle}"
+                                        Width="24" Height="24" Padding="0"
+                                        Margin="6,-1,0,0" VerticalAlignment="Top" Click="RevealSourceBtn_Click"
+                                        ToolTip="定位源文件">
+                                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8DA;" FontSize="12"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Grid>
+
+                            <Grid x:Name="TargetPathRow" Margin="0,3.5">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto" SharedSizeGroup="MetaLabelCol"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="归档路径" Margin="0,0,14,0" Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Top"/>
+                                <Border Grid.Column="1" Style="{StaticResource DetailCopyPathBorderStyle}"
+                                        MouseLeftButtonUp="TargetPath_MouseLeftButtonUp" ToolTip="点击复制归档路径">
+                                    <TextBlock x:Name="TargetPathValText" FontFamily="{StaticResource AppFont}"
+                                               FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource SuccessFgBrush}" TextWrapping="Wrap"/>
+                                </Border>
+                                <Button Grid.Column="2" Style="{StaticResource DetailInlineActionButtonStyle}"
+                                        Width="24" Height="24" Padding="0"
+                                        Margin="6,-1,0,0" VerticalAlignment="Top" Click="RevealTargetBtn_Click"
+                                        ToolTip="定位归档目录">
+                                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE8DA;" FontSize="12"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Grid>
+                        </StackPanel>
+                    </ScrollViewer>
+
+                    <!-- Non-disruptive inline click-to-copy feedback badge -->
+                    <Border x:Name="CopyFeedbackPill" Grid.Row="0" Visibility="Collapsed" IsHitTestVisible="False"
+                            HorizontalAlignment="Right" VerticalAlignment="Bottom" Margin="2,0,2,6"
+                            Background="{DynamicResource PopupBgBrush}" BorderBrush="{DynamicResource AccentBrush}"
+                            BorderThickness="1" CornerRadius="{StaticResource RadiusMd}" Padding="9,4">
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE73E;" FontSize="10.5"
+                                       Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                            <TextBlock x:Name="CopyFeedbackText" Text="已复制" FontSize="{DynamicResource FontSizeTiny}"
+                                       FontWeight="SemiBold" Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Docked GPU 3D LUT Restoration Panel -->
+                    <Border x:Name="LutPanelBorder" Grid.Row="1" Visibility="Collapsed"
+                            Margin="0,7,0,0"
+                            Background="{DynamicResource SurfaceLayerBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                            BorderThickness="1" CornerRadius="{StaticResource RadiusMd}" Padding="10,7">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <TextBlock Text="LUT 还原" FontSize="{DynamicResource FontSizeTiny}" FontWeight="SemiBold"
+                                               Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                    <Border x:Name="LutStatusPill" Visibility="Collapsed" Background="{DynamicResource InfoBgBrush}"
+                                            CornerRadius="3.5" Padding="5,1" Margin="6,0,0,0" VerticalAlignment="Center">
+                                        <TextBlock x:Name="LutStatusPillText" FontSize="{DynamicResource FontSizeMicro}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource InfoFgBrush}"/>
+                                    </Border>
+                                </StackPanel>
+                                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Center">
+                                    <Button x:Name="LutCompareBtn" Content="分屏" Style="{StaticResource DetailInlineActionButtonStyle}"
+                                            Padding="7,2" Margin="0,0,5,0" Click="LutCompareBtn_Click"
+                                            ToolTip="开关 50/50 原始 vs LUT 分屏对比，支持在画面上左右拖拽分割线 (快捷键: B)"/>
+                                    <Button x:Name="ImportLutBtn" Content="导入 .cube" Style="{StaticResource DetailInlineActionButtonStyle}"
+                                            Padding="7,2" Click="ImportLutBtn_Click"
+                                            ToolTip="导入自定义 3D/1D .cube LUT 文件（支持 Nikon 官方 N-Log / RED IPP2 / 风格化 LUT）"/>
+                                </StackPanel>
+                            </Grid>
+
+                            <Grid>
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <ComboBox x:Name="LutPresetCombo" Grid.Column="0"
+                                          Style="{StaticResource FluentComboBoxStyle}" MinHeight="28"
+                                          DisplayMemberPath="DisplayName" SelectedValuePath="Id"
+                                          FontSize="{DynamicResource FontSizeSmall}"
+                                          SelectionChanged="LutPresetCombo_SelectionChanged"
+                                          DropDownClosed="LutPresetCombo_DropDownClosed"/>
+                                <Button x:Name="RemoveCustomLutBtn" Grid.Column="1" Visibility="Collapsed"
+                                        Style="{StaticResource DetailInlineActionButtonStyle}"
+                                        Width="24" Height="24" Padding="0" Margin="5,0,0,0"
+                                        Click="RemoveCustomLutBtn_Click" ToolTip="从列表中移除此自定义 .cube LUT">
+                                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE711;" FontSize="10"
+                                               HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                </Button>
+                            </Grid>
+
+                            <Grid x:Name="LutStrengthRow" Visibility="Collapsed" Margin="0,6,0,0">
+                                <Grid.ColumnDefinitions>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="*"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                    <ColumnDefinition Width="Auto"/>
+                                </Grid.ColumnDefinitions>
+                                <TextBlock Grid.Column="0" Text="强度" FontSize="{DynamicResource FontSizeTiny}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                                <Slider x:Name="LutStrengthSlider" Grid.Column="1" Minimum="0" Maximum="100" Value="100"
+                                        Style="{StaticResource CompactLutSliderStyle}"
+                                        ValueChanged="LutStrengthSlider_ValueChanged"
+                                        PreviewMouseLeftButtonUp="LutStrengthSlider_CommitPersist"/>
+                                <TextBlock x:Name="LutStrengthValText" Grid.Column="2" Text="100%"
+                                           FontFamily="{StaticResource AppFont}" FontSize="{DynamicResource FontSizeTiny}"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                           Width="34" TextAlignment="Right" Margin="4,0,6,0"/>
+                                <Button x:Name="LutHoldBypassBtn" Grid.Column="3" Content="按住看原片"
+                                        Style="{StaticResource DetailInlineActionButtonStyle}" Padding="6,1.5"
+                                        PreviewMouseLeftButtonDown="LutHoldBypassBtn_PreviewMouseLeftButtonDown"
+                                        PreviewMouseLeftButtonUp="LutHoldBypassBtn_PreviewMouseLeftButtonUp"
+                                        MouseLeave="LutHoldBypassBtn_MouseLeave"
+                                        ToolTip="按住临时关闭 LUT 对比原始 Log 画面，松手恢复"/>
+                            </Grid>
+
+                            <TextBlock x:Name="LutErrorText" Visibility="Collapsed" Margin="0,5,0,0"
+                                       FontSize="{DynamicResource FontSizeMicro}" Foreground="{DynamicResource ErrorFgBrush}"
+                                       TextWrapping="Wrap"/>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Docked RGB + Luma Histogram Panel (Lives cleanly in the right inspector whitespace, never covers photo) -->
+                    <Border x:Name="HistogramOverlayBorder" Grid.Row="2" Visibility="Collapsed"
+                            Margin="0,7,0,0"
+                            Background="{DynamicResource SurfaceLayerBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                            BorderThickness="1" CornerRadius="{StaticResource RadiusMd}" Padding="10,7">
+                        <StackPanel>
+                            <Grid Margin="0,0,0,6">
+                                <TextBlock Text="RGB 直方图" FontSize="{DynamicResource FontSizeTiny}" FontWeight="SemiBold"
+                                           Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                <TextBlock x:Name="HistogramClipText" Text="" FontFamily="{StaticResource AppFont}"
+                                           FontSize="{DynamicResource FontSizeTiny}" Foreground="{DynamicResource TextMutedBrush}"
+                                           HorizontalAlignment="Right" VerticalAlignment="Center"/>
+                            </Grid>
+                            <Border Background="{DynamicResource InputBgBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                                    BorderThickness="1" CornerRadius="{StaticResource RadiusSm}" Padding="2">
+                                <Viewbox x:Name="HistogramViewbox" Stretch="Fill" Height="88">
+                                    <Canvas x:Name="HistogramCanvas" Width="320" Height="88" ClipToBounds="True">
+                                        <!-- Quarter tone guides (25% / 50% / 75%) -->
+                                        <Line X1="80" Y1="0" X2="80" Y2="88" Stroke="{DynamicResource BorderHairlineBrush}" StrokeThickness="1"/>
+                                        <Line X1="160" Y1="0" X2="160" Y2="88" Stroke="{DynamicResource BorderHairlineBrush}" StrokeThickness="1"/>
+                                        <Line X1="240" Y1="0" X2="240" Y2="88" Stroke="{DynamicResource BorderHairlineBrush}" StrokeThickness="1"/>
+                                        <Polygon x:Name="HistRedPoly" Fill="#58EF4444" Stroke="#CCDC2626" StrokeThickness="0.8"/>
+                                        <Polygon x:Name="HistGreenPoly" Fill="#5822C55E" Stroke="#CC16A34A" StrokeThickness="0.8"/>
+                                        <Polygon x:Name="HistBluePoly" Fill="#583B82F6" Stroke="#CC2563EB" StrokeThickness="0.8"/>
+                                        <Polyline x:Name="HistLumaLine" Stroke="{DynamicResource TextPrimaryBrush}" Opacity="0.55" StrokeThickness="1.0"/>
+                                    </Canvas>
+                                </Viewbox>
+                            </Border>
+                        </StackPanel>
+                    </Border>
+
+                    <!-- Bottom-Right Docked Preview Controls & Source Info (Off the Photo Canvas) -->
+                    <Border Grid.Row="3" BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="0,1,0,0"
+                            Margin="0,8,0,0" Padding="0,8,0,0">
+                        <Grid>
+                            <Grid.ColumnDefinitions>
+                                <ColumnDefinition Width="Auto"/>
+                                <ColumnDefinition Width="*"/>
+                            </Grid.ColumnDefinitions>
+
+                            <Border Grid.Column="0" Background="{DynamicResource SurfaceLayerBrush}"
+                                    BorderBrush="{DynamicResource BorderHairlineBrush}" BorderThickness="1"
+                                    CornerRadius="{StaticResource RadiusMd}" Padding="3,2" VerticalAlignment="Center">
+                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                    <Button x:Name="ZoomOutBtn" Content="－" Style="{StaticResource DetailToolBarButtonStyle}"
+                                            Click="ZoomOutBtn_Click" ToolTip="缩小 (-)"/>
+                                    <Button x:Name="ZoomResetBtn" Content="适应" FontFamily="{StaticResource AppFont}"
+                                            Style="{StaticResource DetailToolBarButtonStyle}"
+                                            Click="ZoomResetBtn_Click" ToolTip="重置为适应窗口 (0)"/>
+                                    <Button x:Name="ZoomOneToOneBtn" Content="1:1" FontFamily="{StaticResource AppFont}"
+                                            Style="{StaticResource DetailToolBarButtonStyle}"
+                                            Click="ZoomOneToOneBtn_Click" ToolTip="一键 100% 原始像素对焦检视，再按切回适应窗口 (快捷键: 1)"/>
+                                    <Button x:Name="ZoomInBtn" Content="＋" Style="{StaticResource DetailToolBarButtonStyle}"
+                                            Click="ZoomInBtn_Click" ToolTip="放大检视合焦 (+ / 滚轮)"/>
+                                    <Border Width="1" Height="11" Background="{DynamicResource BorderStrongBrush}" Margin="3,0"/>
+                                    <Button x:Name="LutToggleBtn" Content="LUT" Margin="0,0,2,0"
+                                            Style="{StaticResource DetailToolBarButtonStyle}"
+                                            Foreground="{DynamicResource TextSecondaryBrush}"
+                                            Click="LutToggleBtn_Click" ToolTip="打开或收起 LUT 色彩还原面板（快捷键 T 快速开关 LUT，B 分屏对比）"/>
+                                    <Button x:Name="HistogramToggleBtn" Content="直方图"
+                                            Style="{StaticResource DetailToolBarButtonStyle}"
+                                            Foreground="{DynamicResource TextSecondaryBrush}"
+                                            Click="HistogramToggleBtn_Click" ToolTip="显示或隐藏右侧 RGB 曝光直方图 (快捷键: H)"/>
+                                    <Border Width="1" Height="11" Background="{DynamicResource BorderStrongBrush}" Margin="3,0"/>
+                                    <Border x:Name="ShortcutHelpBadge" Background="Transparent" Padding="5,2" Cursor="Help"
+                                            VerticalAlignment="Center"
+                                            ToolTipService.InitialShowDelay="150" ToolTipService.ShowDuration="15000"
+                                            ToolTip="快捷键一览&#10;· K / 单击视频：播放 / 暂停常规视频&#10;· J / L：后退 5 秒 / 前进 5 秒&#10;· M：静音 / 取消静音&#10;· T：快速开关 LUT 还原&#10;· B：开关 LUT 分屏对比（可拖拽分割线）&#10;· 1 / 双击画面：1:1 原始像素对焦 / 恢复适应&#10;· 0：重置为适应窗口&#10;· + / - / 滚轮：放大或缩小（放大后可拖拽平移）&#10;· H：显示或隐藏右侧 RGB 直方图&#10;· ← / → / Home / End：切换上一张 / 下一张&#10;· Space：勾选或取消纳入归档&#10;· P / X：保留或取消并自动跳到下一张&#10;· Esc：关闭预览窗口">
+                                        <TextBlock Text="&#xE700;" FontFamily="{StaticResource IconFont}"
+                                                   FontSize="10.5" Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                    </Border>
+                                </StackPanel>
+                            </Border>
+
+                            <TextBlock x:Name="PreviewSourceBadgeText" Grid.Column="1" Text="预览加载中"
+                                       FontSize="{DynamicResource FontSizeTiny}" Foreground="{DynamicResource TextMutedBrush}"
+                                       HorizontalAlignment="Right" VerticalAlignment="Center" Margin="8,0,0,0"
+                                       TextTrimming="CharacterEllipsis"/>
+                        </Grid>
+                    </Border>
+                </Grid>
+            </Border>
+    </Grid>
+    </Grid>
+</Window>

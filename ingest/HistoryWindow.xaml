@@ -1,0 +1,992 @@
+<Window x:Class="PuddingIngest.HistoryWindow"
+        xmlns="http://schemas.microsoft.com/winfx/2006/xaml/presentation"
+        xmlns:x="http://schemas.microsoft.com/winfx/2006/xaml"
+        xmlns:shell="clr-namespace:System.Windows.Shell;assembly=PresentationFramework"
+        Title="传输历史记录" Icon="Assets/Pudding.ico" Width="940" Height="620"
+        MinWidth="560" MinHeight="440"
+        FontFamily="{StaticResource AppFont}"
+        TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Auto"
+        WindowStartupLocation="CenterOwner" WindowStyle="SingleBorderWindow"
+        StateChanged="HistoryWindow_StateChanged"
+        Background="Transparent"
+        PreviewKeyDown="HistoryWindow_PreviewKeyDown">
+    <shell:WindowChrome.WindowChrome>
+        <shell:WindowChrome x:Name="WindowChromeHost" GlassFrameThickness="0,0,0,1" CornerRadius="0" CaptionHeight="32"
+                            ResizeBorderThickness="6" UseAeroCaptionButtons="False" NonClientFrameEdges="None"/>
+    </shell:WindowChrome.WindowChrome>
+    <Window.Resources>
+        <!-- Subtle Neutral Trash Icon Button: calm at rest, turns warning red ONLY on hover -->
+        <Style x:Key="HoverRedTrashButtonStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="350"/>
+            <Setter Property="ToolTipService.ShowDuration" Value="12000"/>
+            <Setter Property="Background" Value="{DynamicResource CardBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="8,6"/>
+            <Setter Property="HorizontalContentAlignment" Value="Center"/>
+            <Setter Property="VerticalContentAlignment" Value="Center"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="FillBd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusMd}"/>
+                            <Border x:Name="StrokeBd" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{StaticResource RadiusMd}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="{TemplateBinding HorizontalContentAlignment}"
+                                                  VerticalAlignment="{TemplateBinding VerticalContentAlignment}"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="FillBd" Property="Background" Value="{DynamicResource ErrorBgBrush}"/>
+                                <Setter TargetName="StrokeBd" Property="BorderBrush" Value="{DynamicResource ErrorFgBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ErrorFgBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter TargetName="FillBd" Property="Background" Value="{DynamicResource ErrorBgBrush}"/>
+                                <Setter TargetName="StrokeBd" Property="BorderBrush" Value="{DynamicResource ErrorFgBrush}"/>
+                                <Setter Property="Foreground" Value="{DynamicResource ErrorFgBrush}"/>
+                                <Setter Property="Opacity" Value="0.82"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.38"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Clickable Total Bytes Pill: zero extra toolbar buttons, toggles the Heatmap Easter Egg -->
+        <Style x:Key="BytesPillToggleStyle" TargetType="Button">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Focusable" Value="False"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="300"/>
+            <Setter Property="ToolTipService.ShowDuration" Value="12000"/>
+            <Setter Property="Background" Value="{DynamicResource InfoBgBrush}"/>
+            <Setter Property="BorderBrush" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="1"/>
+            <Setter Property="Padding" Value="10,4"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Button">
+                        <Grid>
+                            <Border x:Name="FillBd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusPill}"/>
+                            <Border x:Name="StrokeBd" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="{TemplateBinding BorderThickness}"
+                                    CornerRadius="{StaticResource RadiusPill}" Padding="{TemplateBinding Padding}">
+                                <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                            </Border>
+                        </Grid>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsMouseOver" Value="True">
+                                <Setter TargetName="StrokeBd" Property="BorderBrush" Value="{DynamicResource AccentSoftBorderBrush}"/>
+                            </Trigger>
+                            <Trigger Property="Tag" Value="active">
+                                <Setter TargetName="StrokeBd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsPressed" Value="True">
+                                <Setter Property="Opacity" Value="0.82"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Compact subtle cleanup button (amber tint on hover) -->
+        <Style x:Key="CleanupStaleButtonStyle" TargetType="Button" BasedOn="{StaticResource FluentButtonStyle}">
+            <Setter Property="Foreground" Value="{DynamicResource WarnFgBrush}"/>
+            <Setter Property="Background" Value="{DynamicResource WarnBgBrush}"/>
+            <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}"/>
+            <Setter Property="Padding" Value="9,5"/>
+            <Setter Property="MinHeight" Value="28"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeSmall}"/>
+            <Setter Property="FontWeight" Value="SemiBold"/>
+            <Setter Property="ToolTipService.InitialShowDelay" Value="350"/>
+        </Style>
+
+        <!-- Fluent ContextMenu & MenuItem -->
+        <Style TargetType="ContextMenu">
+            <Setter Property="OverridesDefaultStyle" Value="True"/>
+            <Setter Property="HasDropShadow" Value="False"/>
+            <Setter Property="Background" Value="Transparent"/>
+            <Setter Property="BorderThickness" Value="0"/>
+            <Setter Property="Padding" Value="0"/>
+            <Setter Property="HorizontalOffset" Value="-14"/>
+            <Setter Property="VerticalOffset" Value="-12"/>
+            <Setter Property="FontFamily" Value="{StaticResource AppFont}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeLabel}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="ContextMenu">
+                        <Grid Margin="14,12,14,18">
+                            <Border Background="{DynamicResource PopupBgBrush}"
+                                    CornerRadius="{StaticResource RadiusLg}"
+                                    IsHitTestVisible="False">
+                                <Border.Effect>
+                                    <DropShadowEffect BlurRadius="14" ShadowDepth="3" Direction="270" Opacity="0.22" Color="#000000"/>
+                                </Border.Effect>
+                            </Border>
+                            <Border Background="{DynamicResource PopupBgBrush}" BorderBrush="{DynamicResource BorderStrongBrush}"
+                                    BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="4"
+                                    TextOptions.TextFormattingMode="Display" TextOptions.TextRenderingMode="Auto">
+                                <StackPanel IsItemsHost="True" KeyboardNavigation.DirectionalNavigation="Cycle"/>
+                            </Border>
+                        </Grid>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="MenuItem">
+            <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+            <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+            <Setter Property="FontSize" Value="{DynamicResource FontSizeLabel}"/>
+            <Setter Property="Padding" Value="10,6"/>
+            <Setter Property="Cursor" Value="Hand"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="MenuItem">
+                        <Border x:Name="Bd" Background="Transparent" CornerRadius="{StaticResource RadiusSm}"
+                                Padding="{TemplateBinding Padding}" Margin="0,1">
+                            <ContentPresenter ContentSource="Header" VerticalAlignment="Center"/>
+                        </Border>
+                        <ControlTemplate.Triggers>
+                            <Trigger Property="IsHighlighted" Value="True">
+                                <Setter TargetName="Bd" Property="Background" Value="{DynamicResource CardHoverBrush}"/>
+                            </Trigger>
+                            <Trigger Property="IsEnabled" Value="False">
+                                <Setter Property="Opacity" Value="0.40"/>
+                                <Setter Property="Cursor" Value="Arrow"/>
+                            </Trigger>
+                        </ControlTemplate.Triggers>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <Style TargetType="Separator">
+            <Setter Property="Height" Value="1"/>
+            <Setter Property="Margin" Value="6,4"/>
+            <Setter Property="Template">
+                <Setter.Value>
+                    <ControlTemplate TargetType="Separator">
+                        <Border Height="1" Background="{DynamicResource BorderHairlineBrush}"/>
+                    </ControlTemplate>
+                </Setter.Value>
+            </Setter>
+        </Style>
+
+        <!-- Shared Card Action Menu (used identically by right-click on card AND left-click on ≡ button) -->
+        <ContextMenu x:Key="HistoryCardContextMenu" x:Shared="False" Opened="CardContextMenu_Opened">
+            <MenuItem Tag="open_target" Header="打开目标目录" Click="CtxOpenTarget_Click"/>
+            <MenuItem Tag="open_nx_studio" Header="在 NX Studio 中打开像素变化素材" Click="CtxOpenNxStudio_Click"/>
+            <MenuItem Tag="use_target" Header="设为当前归档目标目录" Click="CtxUseAsTarget_Click"/>
+            <MenuItem Tag="audit_primary" Header="复核校验清单（SHA-256 体检）" Click="CtxAuditPrimary_Click"/>
+            <MenuItem Tag="copy_target" Header="复制目标路径" Click="CtxCopyTarget_Click"/>
+            <Separator Tag="sec_sep"/>
+            <MenuItem Tag="open_secondary" Header="打开副盘目录" Click="CtxOpenSecondary_Click"/>
+            <MenuItem Tag="audit_secondary" Header="复核副盘校验清单（SHA-256 体检）" Click="CtxAuditSecondary_Click"/>
+            <MenuItem Tag="copy_secondary" Header="复制副盘路径" Click="CtxCopySecondary_Click"/>
+            <MenuItem Tag="open_report" Header="查看校验清单" Click="CtxOpenReport_Click"/>
+            <MenuItem Tag="copy_source" Header="复制源卡路径" Click="CtxCopySource_Click"/>
+            <Separator/>
+            <MenuItem Tag="delete" Header="删除此条记录" Foreground="{DynamicResource ErrorFgBrush}" Click="CtxDelete_Click"/>
+        </ContextMenu>
+    </Window.Resources>
+
+    <Grid x:Name="RootGrid" Background="{DynamicResource WindowBgBrush}">
+        <Grid.RowDefinitions>
+            <RowDefinition Height="32"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Seamless Custom Fluent Caption Bar (inherits WindowBgBrush & Win11 Mica Alt / Mica) -->
+        <Border Grid.Row="0" Height="32" Background="Transparent" Panel.ZIndex="20">
+            <Grid Margin="14,0,0,0">
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Left" VerticalAlignment="Center" IsHitTestVisible="False">
+                    <Control Template="{StaticResource PuddingCaptionMiniIconTemplate}"/>
+                    <TextBlock Text="传输历史记录" FontSize="12" FontWeight="SemiBold" Margin="8,0,0,0" VerticalAlignment="Center"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </StackPanel>
+                <StackPanel Orientation="Horizontal" HorizontalAlignment="Right" VerticalAlignment="Stretch">
+                    <Button Style="{StaticResource WindowCaptionButtonStyle}" ToolTip="最小化"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="MinimizeCaptionBtn_Click" Content="&#xE921;" FontSize="10"/>
+                    <Button x:Name="MaximizeCaptionBtn" Style="{StaticResource WindowCaptionButtonStyle}" ToolTip="最大化"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="MaximizeCaptionBtn_Click">
+                        <TextBlock x:Name="MaximizeCaptionGlyph" Text="&#xE922;" FontSize="10" HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                    </Button>
+                    <Button Style="{StaticResource WindowCaptionCloseButtonStyle}" ToolTip="关闭"
+                            shell:WindowChrome.IsHitTestVisibleInChrome="True"
+                            Click="CloseCaptionBtn_Click" Content="&#xE8BB;" FontSize="10"/>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <Grid Grid.Row="1" Margin="16,4,16,16">
+            <Grid.RowDefinitions>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="Auto"/>
+            <RowDefinition Height="*"/>
+        </Grid.RowDefinitions>
+
+        <!-- Row 0: Clean Single-Line Header (Center blank space hosts zero-shift inline toast pills) -->
+        <Grid Grid.Row="0" Margin="0,0,0,10" MinHeight="28">
+            <Grid.ColumnDefinitions>
+                <ColumnDefinition Width="Auto"/>
+                <ColumnDefinition Width="*"/>
+                <ColumnDefinition Width="Auto"/>
+            </Grid.ColumnDefinitions>
+            <Grid Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center"
+                  Background="Transparent"
+                  ToolTipService.InitialShowDelay="300" ToolTipService.ShowDuration="14000"
+                  ToolTipService.Placement="Bottom" ToolTipService.HorizontalOffset="-12" ToolTipService.VerticalOffset="-6"
+                  ToolTip="按时间记录本地安全拷贝与剪切归档批次，支持一键定位目标目录、查看清单，以及点击卡片右侧菜单或右键执行「事后 SHA-256 清单复核体检」。&#x0a;注：仅无主盘异常的完整归档记录参与「插卡防重拷识别」，异常或中止记录仅作历史留档。">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock Grid.Column="0" Text="传输历史记录"
+                               FontSize="{DynamicResource FontSizeHero}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center"/>
+                    <TextBlock Grid.Column="1" Style="{StaticResource HoverInfoGlyphStyle}"
+                               FontSize="{DynamicResource FontSizeLabel}" Margin="6,2,0,0"/>
+                </Grid>
+            </Grid>
+
+            <!-- Inline Zero-Layout-Shift Feedback Toast (occupies header center blank space only) -->
+            <Border x:Name="HistoryActionBanner" Grid.Column="1" Visibility="Collapsed"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" Margin="12,0"
+                    Background="{DynamicResource SuccessBgBrush}" BorderBrush="{DynamicResource SuccessFgBrush}"
+                    BorderThickness="1" CornerRadius="{StaticResource RadiusPill}" Padding="10,2.5" MaxWidth="460">
+                <Grid>
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="Auto"/>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+                    <TextBlock x:Name="HistoryActionBannerIcon" Grid.Column="0" FontFamily="{StaticResource IconFont}" Text="&#xE73E;" FontSize="11.5"
+                               Foreground="{DynamicResource SuccessFgBrush}" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <TextBlock x:Name="HistoryActionBannerText" Grid.Column="1" FontSize="{DynamicResource FontSizeSmall}"
+                               FontWeight="SemiBold" Foreground="{DynamicResource SuccessFgBrush}"
+                               TextTrimming="CharacterEllipsis" VerticalAlignment="Center" Margin="0,0,6,0"/>
+                    <Button Grid.Column="2" Padding="4,1" MinWidth="18" MinHeight="18" Cursor="Hand" Focusable="False"
+                            Background="Transparent" BorderThickness="0" Click="DismissActionBannerBtn_Click" ToolTip="关闭提示">
+                        <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE711;" FontSize="8.5"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" HorizontalAlignment="Center"/>
+                    </Button>
+                </Grid>
+            </Border>
+
+            <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" HorizontalAlignment="Right">
+                <TextBlock x:Name="ProbeStatusText" Text="" Visibility="Collapsed"
+                           FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource AccentBrush}"
+                           VerticalAlignment="Center" Margin="0,0,10,0"/>
+                <Border x:Name="TotalCountBadge" Background="{DynamicResource NeutralBadgeBgBrush}" CornerRadius="{StaticResource RadiusPill}" Padding="10,4" Margin="0,0,6,0">
+                    <TextBlock x:Name="TotalCountBadgeText" Text="共 0 条记录" FontSize="{DynamicResource FontSizeSmall}"
+                               Foreground="{DynamicResource TextSecondaryBrush}"/>
+                </Border>
+                <Button x:Name="TotalBytesBadge" Style="{StaticResource BytesPillToggleStyle}" Click="ToggleHeatmapBtn_Click"
+                        ToolTip="点击展开导卡足迹热力图">
+                    <TextBlock x:Name="TotalBytesBadgeText" Text="累计 0 B" FontFamily="{StaticResource AppFont}"
+                               FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource InfoFgBrush}"/>
+                </Button>
+            </StackPanel>
+        </Grid>
+
+        <!-- Row 1: Filter & Search Bar -->
+        <Border Grid.Row="1" Style="{StaticResource Win11CardStyle}" Padding="10,8" Margin="0,0,0,10">
+            <Grid>
+                <Grid.ColumnDefinitions>
+                    <ColumnDefinition Width="Auto"/>
+                    <ColumnDefinition Width="*"/>
+                    <ColumnDefinition Width="Auto"/>
+                </Grid.ColumnDefinitions>
+
+                <Border Grid.Column="0" Style="{StaticResource SegmentedControlContainerStyle}" VerticalAlignment="Center" Margin="0,0,10,0">
+                    <StackPanel Orientation="Horizontal">
+                        <RadioButton x:Name="FilterAllRadio" GroupName="HistoryFilterGroup" Content="全部" IsChecked="True"
+                                     Style="{StaticResource CompactViewRadioStyle}" Margin="0" Checked="FilterRadio_Changed"/>
+                        <RadioButton x:Name="FilterCopyRadio" GroupName="HistoryFilterGroup" Content="仅复制"
+                                     Style="{StaticResource CompactViewRadioStyle}" Margin="0" Checked="FilterRadio_Changed"/>
+                        <RadioButton x:Name="FilterCutRadio" GroupName="HistoryFilterGroup" Content="仅剪切"
+                                     Style="{StaticResource CompactViewRadioStyle}" Margin="0" Checked="FilterRadio_Changed"/>
+                        <RadioButton x:Name="FilterIssueRadio" GroupName="HistoryFilterGroup" Content="异常 / 中止"
+                                     Style="{StaticResource CompactViewRadioStyle}" Margin="0" Checked="FilterRadio_Changed"/>
+                    </StackPanel>
+                </Border>
+
+                <Grid Grid.Column="1" Margin="0,0,10,0" VerticalAlignment="Center">
+                    <TextBox x:Name="SearchBox" Style="{StaticResource FluentTextBoxStyle}" Padding="9,6,28,6" TextChanged="SearchBox_TextChanged"/>
+                    <TextBlock x:Name="SearchPlaceholderText" Text="按项目名、目录路径、源卡或日期筛选..." IsHitTestVisible="False"
+                               Foreground="{DynamicResource TextMutedBrush}" FontSize="{DynamicResource FontSizeLabel}"
+                               Margin="10,0,28,0" VerticalAlignment="Center" TextTrimming="CharacterEllipsis"/>
+                    <Button x:Name="SearchClearBtn" Visibility="Collapsed" HorizontalAlignment="Right" VerticalAlignment="Center"
+                            Margin="0,0,4,0" Width="22" Height="22" Padding="0" Focusable="False" Cursor="Hand"
+                            ToolTip="清空搜索 (Esc)" Click="SearchClearBtn_Click">
+                        <Button.Style>
+                            <Style TargetType="Button">
+                                <Setter Property="Background" Value="Transparent"/>
+                                <Setter Property="Foreground" Value="{DynamicResource TextMutedBrush}"/>
+                                <Setter Property="Template">
+                                    <Setter.Value>
+                                        <ControlTemplate TargetType="Button">
+                                            <Border x:Name="Bd" Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusSm}">
+                                                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE711;" FontSize="9.5"
+                                                           HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                            </Border>
+                                            <ControlTemplate.Triggers>
+                                                <Trigger Property="IsMouseOver" Value="True">
+                                                    <Setter TargetName="Bd" Property="Background" Value="{DynamicResource NeutralBadgeBgBrush}"/>
+                                                    <Setter Property="Foreground" Value="{DynamicResource TextPrimaryBrush}"/>
+                                                </Trigger>
+                                            </ControlTemplate.Triggers>
+                                        </ControlTemplate>
+                                    </Setter.Value>
+                                </Setter>
+                            </Style>
+                        </Button.Style>
+                    </Button>
+                </Grid>
+
+                <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center">
+                    <Button x:Name="CleanInvalidBtn" Visibility="Collapsed" Content="清理失效" Margin="0,0,6,0"
+                            Style="{StaticResource CleanupStaleButtonStyle}" Click="CleanInvalidBtn_Click"/>
+                    <Button x:Name="RefreshBtn" Style="{StaticResource FluentButtonStyle}" Margin="0,0,6,0"
+                            Padding="8,6" MinWidth="32" MinHeight="28" Click="RefreshBtn_Click" ToolTip="重新读取历史记录">
+                        <Viewbox Width="13.5" Height="13.5" VerticalAlignment="Center" HorizontalAlignment="Center" Stretch="Uniform">
+                            <Canvas Width="16" Height="16">
+                                <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                      StrokeThickness="1.38" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                      Data="M 13.15,9.65 A 5.4,5.4 0 1 1 12.45,4.85 M 12.45,1.85 L 12.45,4.85 L 9.45,4.85"/>
+                            </Canvas>
+                        </Viewbox>
+                    </Button>
+                    <Button x:Name="ClearAllBtn" MinWidth="32" MinHeight="28"
+                            Style="{StaticResource HoverRedTrashButtonStyle}" Click="ClearAllBtn_Click"
+                            ToolTip="清空历史&#x0a;清空所有本地传输历史与已归档存储卡识别记录">
+                        <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE74D;" FontSize="12.5" VerticalAlignment="Center"/>
+                    </Button>
+                </StackPanel>
+            </Grid>
+        </Border>
+
+        <!-- Row 2: Collapsible Ingest Activity Heatmap Easter Egg (collapsed at rest = zero noise) -->
+        <Border x:Name="HeatmapPanelBorder" Grid.Row="2" Visibility="Collapsed"
+                Style="{StaticResource Win11CardStyle}" Padding="14,10" Margin="0,0,0,10">
+            <Grid>
+                <Grid.RowDefinitions>
+                    <RowDefinition Height="Auto"/>
+                    <RowDefinition Height="Auto"/>
+                </Grid.RowDefinitions>
+
+                <!-- Heatmap Header: Title + Achievement Summary | Active Date Chip + Year Switcher + Legend + Close -->
+                <Grid Grid.Row="0" Margin="0,0,0,8">
+                    <Grid.ColumnDefinitions>
+                        <ColumnDefinition Width="*"/>
+                        <ColumnDefinition Width="Auto"/>
+                    </Grid.ColumnDefinitions>
+
+                    <StackPanel Grid.Column="0" Orientation="Horizontal" VerticalAlignment="Center">
+                        <Viewbox Width="13" Height="13" Margin="0,0,7,0" VerticalAlignment="Center" Stretch="Uniform">
+                            <Canvas Width="14" Height="14">
+                                <Rectangle Canvas.Left="0.5" Canvas.Top="0.5" Width="5.5" Height="5.5" RadiusX="1.4" RadiusY="1.4"
+                                           Fill="{DynamicResource AccentBrush}" Opacity="0.45"/>
+                                <Rectangle Canvas.Left="8" Canvas.Top="0.5" Width="5.5" Height="5.5" RadiusX="1.4" RadiusY="1.4"
+                                           Fill="{DynamicResource AccentBrush}" Opacity="0.82"/>
+                                <Rectangle Canvas.Left="0.5" Canvas.Top="8" Width="5.5" Height="5.5" RadiusX="1.4" RadiusY="1.4"
+                                           Fill="{DynamicResource AccentBrush}" Opacity="0.68"/>
+                                <Rectangle Canvas.Left="8" Canvas.Top="8" Width="5.5" Height="5.5" RadiusX="1.4" RadiusY="1.4"
+                                           Fill="{DynamicResource AccentBrush}"/>
+                            </Canvas>
+                        </Viewbox>
+                        <TextBlock Text="导卡足迹" FontSize="{DynamicResource FontSizeLabel}" FontWeight="SemiBold"
+                                   Foreground="{DynamicResource TextPrimaryBrush}" VerticalAlignment="Center" Margin="0,0,8,0"/>
+                        <TextBlock x:Name="HeatmapSummaryText" Text="" FontSize="{DynamicResource FontSizeSmall}"
+                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"
+                                   TextTrimming="CharacterEllipsis"/>
+                    </StackPanel>
+
+                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="10,0,0,0">
+                        <!-- Active Date Filter Chip (visible only when user clicks a heatmap day cell) -->
+                        <Button x:Name="SelectedDateChipBtn" Visibility="Collapsed" Margin="0,0,8,0"
+                                Padding="8,2.5" Cursor="Hand" Focusable="False"
+                                ToolTip="点击清除日期筛选 (Esc)" Click="ClearSelectedDateBtn_Click">
+                            <Button.Style>
+                                <Style TargetType="Button">
+                                    <Setter Property="Background" Value="{DynamicResource InfoBgBrush}"/>
+                                    <Setter Property="BorderBrush" Value="{DynamicResource AccentSoftBorderBrush}"/>
+                                    <Setter Property="BorderThickness" Value="1"/>
+                                    <Setter Property="Template">
+                                        <Setter.Value>
+                                            <ControlTemplate TargetType="Button">
+                                                <Grid>
+                                                    <Border Background="{TemplateBinding Background}" CornerRadius="{StaticResource RadiusPill}"/>
+                                                    <Border x:Name="Bd" BorderBrush="{TemplateBinding BorderBrush}" BorderThickness="1"
+                                                            CornerRadius="{StaticResource RadiusPill}" Padding="{TemplateBinding Padding}">
+                                                        <ContentPresenter HorizontalAlignment="Center" VerticalAlignment="Center"/>
+                                                    </Border>
+                                                </Grid>
+                                                <ControlTemplate.Triggers>
+                                                    <Trigger Property="IsMouseOver" Value="True">
+                                                        <Setter TargetName="Bd" Property="BorderBrush" Value="{DynamicResource AccentBrush}"/>
+                                                    </Trigger>
+                                                </ControlTemplate.Triggers>
+                                            </ControlTemplate>
+                                        </Setter.Value>
+                                    </Setter>
+                                </Style>
+                            </Button.Style>
+                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                <TextBlock x:Name="SelectedDateChipText" Text="" FontFamily="{StaticResource AppFont}"
+                                           FontSize="{DynamicResource FontSizeTiny}" FontWeight="Normal"
+                                           Foreground="{DynamicResource InfoFgBrush}" VerticalAlignment="Center" Margin="0,0,5,0"/>
+                                <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE711;" FontSize="8.5"
+                                           Foreground="{DynamicResource InfoFgBrush}" VerticalAlignment="Center"/>
+                            </StackPanel>
+                        </Button>
+
+                        <!-- Year / Rolling-12M Switcher (auto-populated when multi-year history exists) -->
+                        <StackPanel x:Name="HeatmapYearPanel" Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,10,0"/>
+
+                        <!-- 5-Tier Intensity Legend -->
+                        <StackPanel Orientation="Horizontal" VerticalAlignment="Center" Margin="0,0,8,0">
+                            <TextBlock Text="少" FontSize="{DynamicResource FontSizeMicro}" Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center" Margin="0,0,4,0"/>
+                            <StackPanel x:Name="HeatmapLegendSwatches" Orientation="Horizontal" VerticalAlignment="Center"/>
+                            <TextBlock Text="多" FontSize="{DynamicResource FontSizeMicro}" Foreground="{DynamicResource TextMutedBrush}"
+                                       VerticalAlignment="Center" Margin="4,0,0,0"/>
+                        </StackPanel>
+
+                        <Button Padding="5,3" MinWidth="22" MinHeight="22" Style="{StaticResource FluentButtonStyle}"
+                                Click="CloseHeatmapBtn_Click" ToolTip="收起热力图">
+                            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE711;" FontSize="9"
+                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                        </Button>
+                    </StackPanel>
+                </Grid>
+
+                <!-- Heatmap Calendar Canvas (scales cleanly down on narrow windows without scrollbar) -->
+                <Viewbox Grid.Row="1" Stretch="Uniform" StretchDirection="DownOnly" HorizontalAlignment="Center">
+                    <Canvas x:Name="HeatmapCanvas" Background="Transparent" SnapsToDevicePixels="True"/>
+                </Viewbox>
+            </Grid>
+        </Border>
+
+        <!-- Row 3: History List & Empty State (full height, zero shift on toast, Esc to close) -->
+        <Grid Grid.Row="3">
+            <ListBox x:Name="HistoryListBox" Background="Transparent" BorderThickness="0"
+                     FocusVisualStyle="{x:Null}"
+                     ScrollViewer.HorizontalScrollBarVisibility="Disabled"
+                     ScrollViewer.VerticalScrollBarVisibility="Auto"
+                     VirtualizingPanel.IsVirtualizing="True"
+                     VirtualizingPanel.ScrollUnit="Pixel">
+                <ListBox.ItemContainerStyle>
+                    <Style TargetType="ListBoxItem">
+                        <Setter Property="HorizontalContentAlignment" Value="Stretch"/>
+                        <Setter Property="Padding" Value="0"/>
+                        <Setter Property="Margin" Value="0,0,4,8"/>
+                        <Setter Property="Background" Value="Transparent"/>
+                        <Setter Property="FocusVisualStyle" Value="{x:Null}"/>
+                        <Setter Property="Template">
+                            <Setter.Value>
+                                <ControlTemplate TargetType="ListBoxItem">
+                                    <ContentPresenter/>
+                                </ControlTemplate>
+                            </Setter.Value>
+                        </Setter>
+                    </Style>
+                </ListBox.ItemContainerStyle>
+                <ListBox.ItemTemplate>
+                    <DataTemplate>
+                        <Border x:Name="HistoryCardRoot" Background="{DynamicResource CardBgBrush}"
+                                CornerRadius="{StaticResource RadiusLg}" Padding="13,10" Tag="{Binding}"
+                                ContextMenu="{StaticResource HistoryCardContextMenu}">
+                            <Border.Style>
+                                <Style TargetType="Border">
+                                    <Setter Property="BorderBrush" Value="{DynamicResource BorderHairlineBrush}"/>
+                                    <Setter Property="BorderThickness" Value="1"/>
+                                    <Style.Triggers>
+                                        <Trigger Property="IsMouseOver" Value="True">
+                                            <Setter Property="BorderBrush" Value="{DynamicResource BorderStrongBrush}"/>
+                                        </Trigger>
+                                    </Style.Triggers>
+                                </Style>
+                            </Border.Style>
+
+                            <Grid>
+                                <Grid.RowDefinitions>
+                                    <RowDefinition Height="Auto"/>
+                                    <RowDefinition Height="Auto"/>
+                                </Grid.RowDefinitions>
+
+                                <!-- Top Row: Status Dot + Project Title + Special Badges | Stats + Size & Duration -->
+                                <Grid Grid.Row="0" Margin="0,0,0,6">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <Grid Grid.Column="0" HorizontalAlignment="Left" VerticalAlignment="Center">
+                                        <Grid.ColumnDefinitions>
+                                            <ColumnDefinition Width="Auto"/>
+                                            <ColumnDefinition Width="*"/>
+                                            <ColumnDefinition Width="Auto"/>
+                                        </Grid.ColumnDefinitions>
+
+                                        <!-- Subtle 7px Status Dot (replaces noisy green '已完成' pill) -->
+                                        <Ellipse Grid.Column="0" Width="7" Height="7" VerticalAlignment="Center" Margin="0,1,8,0"
+                                                 ToolTip="{Binding StatusDotToolTip}">
+                                            <Ellipse.Style>
+                                                <Style TargetType="Ellipse">
+                                                    <Setter Property="Fill" Value="{DynamicResource SuccessFgBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding StatusCode}" Value="error">
+                                                            <Setter Property="Fill" Value="{DynamicResource ErrorFgBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding StatusCode}" Value="aborted">
+                                                            <Setter Property="Fill" Value="{DynamicResource WarnFgBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Ellipse.Style>
+                                        </Ellipse>
+
+                                        <!-- Primary Headline: Project Directory Name -->
+                                        <TextBlock Grid.Column="1" Text="{Binding ProjectTitle}"
+                                                   FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold"
+                                                   Foreground="{DynamicResource TextPrimaryBrush}"
+                                                   TextTrimming="CharacterEllipsis" VerticalAlignment="Center"
+                                                   ToolTip="{Binding TargetProjectDir}"/>
+
+                                        <!-- Exception & Special Mode Pills ONLY (normal completed copy stays clean) -->
+                                        <StackPanel Grid.Column="2" Orientation="Horizontal" VerticalAlignment="Center" Margin="8,0,0,0">
+                                            <!-- Error / Aborted Badge -->
+                                            <Border CornerRadius="4" Padding="6,1.5" Margin="0,0,5,0" VerticalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding StatusCode}" Value="error">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Setter Property="Background" Value="{DynamicResource ErrorBgBrush}"/>
+                                                            </DataTrigger>
+                                                            <DataTrigger Binding="{Binding StatusCode}" Value="aborted">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                                <Setter Property="Background" Value="{DynamicResource WarnBgBrush}"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="{Binding StatusLabel}" FontSize="{DynamicResource FontSizeTiny}" FontWeight="SemiBold">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource ErrorFgBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding StatusCode}" Value="aborted">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarnFgBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </Border>
+
+                                            <!-- Cut Mode Badge (Copy is default, no pill needed) -->
+                                            <Border Background="{DynamicResource ErrorBgBrush}" CornerRadius="4" Padding="6,1.5" Margin="0,0,5,0" VerticalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsCutMode}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="安全剪切" FontSize="{DynamicResource FontSizeTiny}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource ErrorFgBrush}"/>
+                                            </Border>
+
+                                            <!-- Dual-Disk Badge -->
+                                            <Border Background="{DynamicResource InfoBgBrush}" CornerRadius="4" Padding="6,1.5" Margin="0,0,5,0" VerticalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasSecondary}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="双盘镜像" FontSize="{DynamicResource FontSizeTiny}" FontWeight="SemiBold"
+                                                           Foreground="{DynamicResource InfoFgBrush}"/>
+                                            </Border>
+
+                                            <!-- Pixel Shift Badge (Dark Translucent + Official Nikon Yellow PIXEL Vector Glyph) -->
+                                            <Border Background="#CC141416" CornerRadius="4" Padding="5,1.5" Margin="0,0,5,0" VerticalAlignment="Center"
+                                                    ToolTip="{Binding PixelShiftBadgeToolTip}">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding HasPixelShift}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                    <Control Template="{StaticResource NikonPixelShiftGlyphTemplate}" Foreground="#FFFFE600" Height="10" VerticalAlignment="Center"/>
+                                                    <TextBlock Text="{Binding PixelShiftCountText}" FontFamily="{StaticResource MonoFont}"
+                                                               FontSize="{DynamicResource FontSizeMicro}" FontWeight="SemiBold"
+                                                               Foreground="#FFFFE600" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                                </StackPanel>
+                                            </Border>
+
+                                            <!-- Retry Badge -->
+                                            <Border Background="{DynamicResource NeutralBadgeBgBrush}" CornerRadius="4" Padding="6,1.5" Margin="0,0,5,0" VerticalAlignment="Center">
+                                                <Border.Style>
+                                                    <Style TargetType="Border">
+                                                        <Setter Property="Visibility" Value="Collapsed"/>
+                                                        <Style.Triggers>
+                                                            <DataTrigger Binding="{Binding IsRetryBatch}" Value="True">
+                                                                <Setter Property="Visibility" Value="Visible"/>
+                                                            </DataTrigger>
+                                                        </Style.Triggers>
+                                                    </Style>
+                                                </Border.Style>
+                                                <TextBlock Text="失败重试" FontSize="{DynamicResource FontSizeTiny}"
+                                                           Foreground="{DynamicResource TextSecondaryBrush}"/>
+                                            </Border>
+                                        </StackPanel>
+                                    </Grid>
+
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center" Margin="12,0,0,0">
+                                        <TextBlock Text="{Binding StatsSummary}" FontSize="{DynamicResource FontSizeSmall}"
+                                                   Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center" Margin="0,0,10,0"/>
+                                        <TextBlock Text="{Binding SizeAndDurationText}" FontFamily="{StaticResource AppFont}"
+                                                   FontSize="{DynamicResource FontSizeSmall}" FontWeight="Normal"
+                                                   Foreground="{DynamicResource AccentBrush}" VerticalAlignment="Center"
+                                                   ToolTip="{Binding SpeedToolTip}"/>
+                                        <Border Background="{DynamicResource NeutralBadgeBgBrush}" CornerRadius="4" Padding="6,1.5" Margin="8,0,0,0" VerticalAlignment="Center"
+                                                ToolTip="{Binding SpeedToolTip}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasAvgSpeed}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <TextBlock Text="{Binding AvgSpeedText}" FontFamily="{StaticResource AppFont}"
+                                                       FontSize="{DynamicResource FontSizeTiny}" FontWeight="Normal"
+                                                       Foreground="{DynamicResource TextSecondaryBrush}" VerticalAlignment="Center"/>
+                                        </Border>
+                                    </StackPanel>
+                                </Grid>
+
+                                <!-- Bottom Row: Paths & Quiet Metadata | Context-Aware Actions & Availability Reminder -->
+                                <Grid Grid.Row="1">
+                                    <Grid.ColumnDefinitions>
+                                        <ColumnDefinition Width="*"/>
+                                        <ColumnDefinition Width="Auto"/>
+                                    </Grid.ColumnDefinitions>
+
+                                    <StackPanel Grid.Column="0" VerticalAlignment="Center" Margin="0,0,12,0">
+                                        <!-- Primary Target Path (copy available via card menu / right-click) -->
+                                        <Grid Margin="0,0,0,2">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="36"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="目标" FontSize="{DynamicResource FontSizeTiny}"
+                                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding TargetProjectDir}" FontFamily="{StaticResource AppFont}"
+                                                       FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextSecondaryBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding TargetProjectDir}" VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <!-- Secondary Target Path (visible only for dual-disk) -->
+                                        <Grid Margin="0,0,0,2" HorizontalAlignment="Left">
+                                            <Grid.Style>
+                                                <Style TargetType="Grid">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding HasSecondary}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Grid.Style>
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="36"/>
+                                                <ColumnDefinition Width="*"/>
+                                                <ColumnDefinition Width="Auto"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="副盘" FontSize="{DynamicResource FontSizeTiny}"
+                                                       Foreground="{DynamicResource TextMutedBrush}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding TargetSecondaryDir}" FontFamily="{StaticResource AppFont}"
+                                                       FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource InfoFgBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding TargetSecondaryDir}" VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="2" Text="{Binding SecondaryStatusNote}" FontSize="{DynamicResource FontSizeTiny}"
+                                                       Foreground="{DynamicResource TextMutedBrush}" Margin="4,0,0,0" VerticalAlignment="Center"/>
+                                        </Grid>
+
+                                        <!-- Quiet Metadata Line: Timestamp + Source Card -->
+                                        <Grid Margin="0,1,0,0">
+                                            <Grid.ColumnDefinitions>
+                                                <ColumnDefinition Width="Auto"/>
+                                                <ColumnDefinition Width="*"/>
+                                            </Grid.ColumnDefinitions>
+                                            <TextBlock Grid.Column="0" Text="{Binding MetaPrefixText}" FontFamily="{StaticResource AppFont}"
+                                                       FontSize="{DynamicResource FontSizeTiny}" Foreground="{DynamicResource TextMutedBrush}"
+                                                       VerticalAlignment="Center"/>
+                                            <TextBlock Grid.Column="1" Text="{Binding SourceDir}" FontFamily="{StaticResource AppFont}"
+                                                       FontSize="{DynamicResource FontSizeTiny}" Foreground="{DynamicResource TextMutedBrush}"
+                                                       TextTrimming="CharacterEllipsis"
+                                                       ToolTip="{Binding SourceDir}" VerticalAlignment="Center"/>
+                                        </Grid>
+                                    </StackPanel>
+
+                                    <!-- Right Action Bar: Clear Status Reminder when Missing/Offline + Active Buttons Only + Hover Delete -->
+                                    <StackPanel Grid.Column="1" Orientation="Horizontal" VerticalAlignment="Center">
+                                        <!-- Availability Warning / Offline Pill -->
+                                        <Border CornerRadius="4" Padding="7,3" Margin="0,0,6,0" VerticalAlignment="Center"
+                                                ToolTip="{Binding ArchiveStatusToolTip}">
+                                            <Border.Style>
+                                                <Style TargetType="Border">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Setter Property="Background" Value="{DynamicResource NeutralBadgeBgBrush}"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ArchiveStatusCode}" Value="offline">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Setter Property="Background" Value="{DynamicResource NeutralBadgeBgBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding ArchiveStatusCode}" Value="removed">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Setter Property="Background" Value="{DynamicResource WarnBgBrush}"/>
+                                                        </DataTrigger>
+                                                        <DataTrigger Binding="{Binding ArchiveStatusCode}" Value="emptied">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                            <Setter Property="Background" Value="{DynamicResource WarnBgBrush}"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Border.Style>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <TextBlock FontFamily="{StaticResource IconFont}" FontSize="10.5" Margin="0,0,4,0" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Text" Value="&#xE8CE;"/>
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ArchiveStatusCode}" Value="removed">
+                                                                    <Setter Property="Text" Value="&#xE7BA;"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarnFgBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding ArchiveStatusCode}" Value="emptied">
+                                                                    <Setter Property="Text" Value="&#xE7BA;"/>
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarnFgBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                                <TextBlock Text="{Binding ArchiveStatusLabel}" FontSize="{DynamicResource FontSizeTiny}" FontWeight="SemiBold" VerticalAlignment="Center">
+                                                    <TextBlock.Style>
+                                                        <Style TargetType="TextBlock">
+                                                            <Setter Property="Foreground" Value="{DynamicResource TextSecondaryBrush}"/>
+                                                            <Style.Triggers>
+                                                                <DataTrigger Binding="{Binding ArchiveStatusCode}" Value="removed">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarnFgBrush}"/>
+                                                                </DataTrigger>
+                                                                <DataTrigger Binding="{Binding ArchiveStatusCode}" Value="emptied">
+                                                                    <Setter Property="Foreground" Value="{DynamicResource WarnFgBrush}"/>
+                                                                </DataTrigger>
+                                                            </Style.Triggers>
+                                                        </Style>
+                                                    </TextBlock.Style>
+                                                </TextBlock>
+                                            </StackPanel>
+                                        </Border>
+
+                                        <!-- NX Transcode Launch Button (only when RAW files are live on disk) -->
+                                        <Button Tag="{Binding}" Padding="8,4" FontSize="{DynamicResource FontSizeSmall}"
+                                                Margin="0,0,5,0"
+                                                ToolTip="{Binding TranscodeActionToolTip}"
+                                                Click="SendToTranscoderBtn_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource FluentAccentButtonStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CanLaunchTranscode}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="14" Height="14" CornerRadius="{StaticResource RadiusXs}" Background="#121214"
+                                                        BorderBrush="#393943" BorderThickness="1" Margin="0,0,5,0" VerticalAlignment="Center">
+                                                    <Viewbox Stretch="Uniform" Margin="1.5">
+                                                        <Canvas Width="256" Height="256">
+                                                            <Path Stroke="#FFE600" StrokeThickness="26" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                  Data="M 46,84 L 204,84 M 168,50 L 204,84 L 168,118"/>
+                                                            <Path Stroke="#FF333A" StrokeThickness="26" StrokeStartLineCap="Round" StrokeEndLineCap="Round" StrokeLineJoin="Round"
+                                                                  Data="M 210,172 L 52,172 M 88,138 L 52,172 L 88,206"/>
+                                                        </Canvas>
+                                                    </Viewbox>
+                                                </Border>
+                                                <TextBlock Text="转码" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+
+                                        <!-- Nikon NX Studio Button (ONLY when user linked NXStudio.exe AND Pixel Shift files exist on disk) -->
+                                        <Button Tag="{Binding}" Padding="8,4" FontSize="{DynamicResource FontSizeSmall}"
+                                                Margin="0,0,5,0"
+                                                ToolTip="{Binding NxStudioActionToolTip}"
+                                                Click="OpenInNxStudioBtn_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource FluentButtonStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding CanLaunchNxStudio}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <StackPanel Orientation="Horizontal" VerticalAlignment="Center">
+                                                <Border Width="14" Height="14" CornerRadius="{StaticResource RadiusXs}" Background="#FF141416"
+                                                        BorderBrush="#393943" BorderThickness="1" Margin="0,0,5,0" VerticalAlignment="Center">
+                                                    <Control Template="{StaticResource NikonPixelShiftSquareIconTemplate}" Margin="1.8"/>
+                                                </Border>
+                                                <TextBlock Text="NX Studio" VerticalAlignment="Center"/>
+                                            </StackPanel>
+                                        </Button>
+
+                                        <!-- Open Target Dir (hidden when missing/offline; no dead gray button clutter) -->
+                                        <Button Content="打开目录" Tag="{Binding}" Padding="8,4" FontSize="{DynamicResource FontSizeSmall}"
+                                                Margin="0,0,5,0" ToolTip="{Binding TargetDirActionToolTip}"
+                                                Click="OpenTargetBtn_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource FluentButtonStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding TargetDirExists}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <!-- Open Secondary Dir (only when secondary exists on disk) -->
+                                        <Button Content="副盘" Tag="{Binding}" Padding="8,4" FontSize="{DynamicResource FontSizeSmall}"
+                                                Margin="0,0,5,0" ToolTip="{Binding SecondaryDirActionToolTip}"
+                                                Click="OpenSecondaryBtn_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource FluentButtonStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding SecondaryDirExists}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <!-- Open Manifest Report (only when report file exists on disk) -->
+                                        <Button Content="清单" Tag="{Binding}" Padding="8,4" FontSize="{DynamicResource FontSizeSmall}"
+                                                Margin="0,0,5,0" ToolTip="{Binding ReportActionToolTip}"
+                                                Click="OpenReportBtn_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource FluentButtonStyle}">
+                                                    <Setter Property="Visibility" Value="Collapsed"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding ReportFileExists}" Value="True">
+                                                            <Setter Property="Visibility" Value="Visible"/>
+                                                        </DataTrigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                        </Button>
+
+                                        <!-- Card Overflow Menu Button (≡ three horizontal lines: identical to right-click menu) -->
+                                        <Button Tag="{Binding}" Style="{StaticResource FluentButtonStyle}"
+                                                Padding="7,4" MinWidth="28" MinHeight="26" Margin="0,0,4,0"
+                                                ToolTip="更多操作（与右键菜单一致）" Click="CardMenuBtn_Click">
+                                            <Viewbox Width="12" Height="10" VerticalAlignment="Center" HorizontalAlignment="Center" Stretch="Uniform">
+                                                <Canvas Width="14" Height="12">
+                                                    <Path Stroke="{Binding Foreground, RelativeSource={RelativeSource AncestorType=Button}}"
+                                                          StrokeThickness="1.5" StrokeStartLineCap="Round" StrokeEndLineCap="Round"
+                                                          Data="M 1,2 L 13,2 M 1,6 L 13,6 M 1,10 L 13,10"/>
+                                                </Canvas>
+                                            </Viewbox>
+                                        </Button>
+
+                                        <!-- Per-Card Delete Trash Button: whisper-quiet borderless ghost at rest (flush right, zero jump), sharpens on card hover, turns red on hover -->
+                                        <Button Tag="{Binding}" Padding="7,4" MinWidth="28" MinHeight="26"
+                                                ToolTip="删除此条传输记录" Click="DeleteRecordBtn_Click">
+                                            <Button.Style>
+                                                <Style TargetType="Button" BasedOn="{StaticResource HoverRedTrashButtonStyle}">
+                                                    <Setter Property="Background" Value="Transparent"/>
+                                                    <Setter Property="BorderBrush" Value="Transparent"/>
+                                                    <Setter Property="Opacity" Value="0.30"/>
+                                                    <Style.Triggers>
+                                                        <DataTrigger Binding="{Binding IsMouseOver, ElementName=HistoryCardRoot}" Value="True">
+                                                            <Setter Property="Opacity" Value="0.78"/>
+                                                        </DataTrigger>
+                                                        <Trigger Property="IsMouseOver" Value="True">
+                                                            <Setter Property="Opacity" Value="1.0"/>
+                                                        </Trigger>
+                                                    </Style.Triggers>
+                                                </Style>
+                                            </Button.Style>
+                                            <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE74D;" FontSize="11.5" VerticalAlignment="Center"/>
+                                        </Button>
+                                    </StackPanel>
+                                </Grid>
+                            </Grid>
+                        </Border>
+                    </DataTemplate>
+                </ListBox.ItemTemplate>
+            </ListBox>
+
+            <Border x:Name="EmptyStateBorder" Visibility="Collapsed"
+                    Background="{DynamicResource SurfaceLayerBrush}" BorderBrush="{DynamicResource BorderHairlineBrush}"
+                    BorderThickness="1" CornerRadius="{StaticResource RadiusLg}" Padding="24,18"
+                    HorizontalAlignment="Center" VerticalAlignment="Center" MaxWidth="420">
+                <StackPanel HorizontalAlignment="Center">
+                    <TextBlock FontFamily="{StaticResource IconFont}" Text="&#xE81C;" FontSize="24"
+                               Foreground="{DynamicResource TextMutedBrush}" HorizontalAlignment="Center" Margin="0,0,0,8"/>
+                    <TextBlock x:Name="EmptyStateTitleText" Text="暂无传输历史记录"
+                               FontSize="{DynamicResource FontSizeSection}" FontWeight="SemiBold"
+                               Foreground="{DynamicResource TextPrimaryBrush}" HorizontalAlignment="Center"/>
+                    <TextBlock x:Name="EmptyStateDescText" Text="完成安全复制或安全剪切归档后，系统会自动在此留档批次摘要与校验清单入口。"
+                               FontSize="{DynamicResource FontSizeSmall}" Foreground="{DynamicResource TextSecondaryBrush}"
+                               TextWrapping="Wrap" TextAlignment="Center" Margin="0,5,0,0"/>
+                </StackPanel>
+            </Border>
+        </Grid>
+        </Grid>
+    </Grid>
+</Window>
